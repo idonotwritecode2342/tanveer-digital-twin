@@ -1,0 +1,596 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>3D Health Digital Twin</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #1a1a2e 0%, #16213e 100%);
+            color: #fff;
+            min-height: 100vh;
+            overflow: hidden;
+        }
+        .container {
+            display: flex;
+            height: 100vh;
+        }
+        #canvas-container {
+            flex: 1;
+            position: relative;
+        }
+        #three-canvas {
+            width: 100%;
+            height: 100%;
+            display: block;
+        }
+        .side-panel {
+            width: 320px;
+            background: rgba(0, 0, 0, 0.7);
+            padding: 20px;
+            overflow-y: auto;
+            border-left: 1px solid rgba(255, 255, 255, 0.1);
+        }
+        .panel-header {
+            text-align: center;
+            margin-bottom: 30px;
+            padding-bottom: 20px;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.2);
+        }
+        .panel-header h1 {
+            font-size: 1.5rem;
+            color: #4ecdc4;
+            margin-bottom: 5px;
+        }
+        .panel-header p {
+            font-size: 0.9rem;
+            color: #aaa;
+        }
+        .metric-card {
+            background: rgba(255, 255, 255, 0.05);
+            border-radius: 12px;
+            padding: 15px;
+            margin-bottom: 15px;
+            border-left: 4px solid;
+        }
+        .metric-card.heart { border-color: #ff6b6b; }
+        .metric-card.steps { border-color: #4ecdc4; }
+        .metric-card.sleep { border-color: #9b59b6; }
+        .metric-card.water { border-color: #3498db; }
+        .metric-card.calories { border-color: #f39c12; }
+        .metric-card.weight { border-color: #2ecc71; }
+        .metric-label {
+            font-size: 0.85rem;
+            color: #aaa;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+        }
+        .metric-value {
+            font-size: 1.8rem;
+            font-weight: bold;
+            margin: 5px 0;
+        }
+        .metric-unit {
+            font-size: 0.9rem;
+            color: #888;
+        }
+        .metric-bar {
+            height: 6px;
+            background: rgba(255, 255, 255, 0.1);
+            border-radius: 3px;
+            margin-top: 10px;
+            overflow: hidden;
+        }
+        .metric-bar-fill {
+            height: 100%;
+            border-radius: 3px;
+            transition: width 0.5s ease;
+        }
+        .heart .metric-value { color: #ff6b6b; }
+        .heart .metric-bar-fill { background: #ff6b6b; }
+        .steps .metric-value { color: #4ecdc4; }
+        .steps .metric-bar-fill { background: #4ecdc4; }
+        .sleep .metric-value { color: #9b59b6; }
+        .sleep .metric-bar-fill { background: #9b59b6; }
+        .water .metric-value { color: #3498db; }
+        .water .metric-bar-fill { background: #3498db; }
+        .calories .metric-value { color: #f39c12; }
+        .calories .metric-bar-fill { background: #f39c12; }
+        .weight .metric-value { color: #2ecc71; }
+        .weight .metric-bar-fill { background: #2ecc71; }
+        .status-indicator {
+            display: inline-block;
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+            margin-right: 8px;
+            animation: pulse 2s infinite;
+        }
+        .status-normal { background: #2ecc71; }
+        .status-warning { background: #f39c12; }
+        .status-danger { background: #e74c3c; }
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.5; }
+        }
+        .last-updated {
+            text-align: center;
+            margin-top: 20px;
+            font-size: 0.8rem;
+            color: #666;
+        }
+        .legend {
+            margin-top: 20px;
+            padding-top: 20px;
+            border-top: 1px solid rgba(255, 255, 255, 0.1);
+        }
+        .legend h3 {
+            font-size: 0.9rem;
+            margin-bottom: 10px;
+            color: #aaa;
+        }
+        .legend-item {
+            display: flex;
+            align-items: center;
+            margin-bottom: 8px;
+            font-size: 0.85rem;
+        }
+        .legend-color {
+            width: 20px;
+            height: 20px;
+            border-radius: 4px;
+            margin-right: 10px;
+        }
+        .loading-overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: rgba(0, 0, 0, 0.8);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            z-index: 1000;
+        }
+        .loading-text {
+            font-size: 1.2rem;
+            color: #4ecdc4;
+        }
+    </style>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+</head>
+<body>
+    <div class="container">
+        <div id="canvas-container">
+            <canvas id="three-canvas"></canvas>
+            <div id="loading" class="loading-overlay">
+                <div class="loading-text">Loading 3D Model...</div>
+            </div>
+        </div>
+        <div class="side-panel">
+            <div class="panel-header">
+                <h1>Health Digital Twin</h1>
+                <p>Your 3D body visualization</p>
+            </div>
+
+            <div class="metric-card heart">
+                <div class="metric-label">
+                    <span class="status-indicator" id="heart-status"></span>
+                    Heart Rate
+                </div>
+                <div class="metric-value" id="heart-value">72</div>
+                <div class="metric-unit">BPM</div>
+                <div class="metric-bar">
+                    <div class="metric-bar-fill" id="heart-bar" style="width: 72%"></div>
+                </div>
+            </div>
+
+            <div class="metric-card steps">
+                <div class="metric-label">
+                    <span class="status-indicator status-normal"></span>
+                    Daily Steps
+                </div>
+                <div class="metric-value" id="steps-value">5,000</div>
+                <div class="metric-unit">steps</div>
+                <div class="metric-bar">
+                    <div class="metric-bar-fill" id="steps-bar" style="width: 50%"></div>
+                </div>
+            </div>
+
+            <div class="metric-card sleep">
+                <div class="metric-label">
+                    <span class="status-indicator" id="sleep-status"></span>
+                    Sleep Quality
+                </div>
+                <div class="metric-value" id="sleep-value">7.5</div>
+                <div class="metric-unit">hours</div>
+                <div class="metric-bar">
+                    <div class="metric-bar-fill" id="sleep-bar" style="width: 94%"></div>
+                </div>
+            </div>
+
+            <div class="metric-card water">
+                <div class="metric-label">
+                    <span class="status-indicator status-normal"></span>
+                    Hydration
+                </div>
+                <div class="metric-value" id="water-value">1,500</div>
+                <div class="metric-unit">ml</div>
+                <div class="metric-bar">
+                    <div class="metric-bar-fill" id="water-bar" style="width: 75%"></div>
+                </div>
+            </div>
+
+            <div class="metric-card calories">
+                <div class="metric-label">
+                    <span class="status-indicator status-normal"></span>
+                    Active Calories
+                </div>
+                <div class="metric-value" id="calories-value">300</div>
+                <div class="metric-unit">kcal</div>
+                <div class="metric-bar">
+                    <div class="metric-bar-fill" id="calories-bar" style="width: 30%"></div>
+                </div>
+            </div>
+
+            <div class="metric-card weight">
+                <div class="metric-label">
+                    <span class="status-indicator status-normal"></span>
+                    Weight
+                </div>
+                <div class="metric-value" id="weight-value">75.0</div>
+                <div class="metric-unit">kg</div>
+                <div class="metric-bar">
+                    <div class="metric-bar-fill" id="weight-bar" style="width: 50%"></div>
+                </div>
+            </div>
+
+            <div class="legend">
+                <h3>Body Visualization Legend</h3>
+                <div class="legend-item">
+                    <div class="legend-color" style="background: #ff6b6b;"></div>
+                    <span>High heart rate (red)</span>
+                </div>
+                <div class="legend-item">
+                    <div class="legend-color" style="background: #4ecdc4;"></div>
+                    <span>Normal heart rate (green)</span>
+                </div>
+                <div class="legend-item">
+                    <div class="legend-color" style="background: #3498db;"></div>
+                    <span>Low heart rate (blue)</span>
+                </div>
+                <div class="legend-item">
+                    <div class="legend-color" style="background: rgba(255, 255, 255, 0.3);"></div>
+                    <span>Leg opacity = energy level</span>
+                </div>
+                <div class="legend-item">
+                    <div class="legend-color" style="background: rgba(155, 89, 182, 0.8);"></div>
+                    <span>Head glow = sleep quality</span>
+                </div>
+            </div>
+
+            <div class="last-updated">
+                Last updated: <span id="last-updated">--</span>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Three.js Scene Setup
+        let scene, camera, renderer, bodyGroup;
+        let heartMesh, headMesh, leftLeg, rightLeg, leftArm, rightArm;
+        let healthData = {};
+        let updateInterval;
+
+        function init() {
+            const canvas = document.getElementById('three-canvas');
+            const container = document.getElementById('canvas-container');
+
+            // Scene
+            scene = new THREE.Scene();
+            scene.background = new THREE.Color(0x1a1a2e);
+
+            // Camera
+            camera = new THREE.PerspectiveCamera(
+                75,
+                container.clientWidth / container.clientHeight,
+                0.1,
+                1000
+            );
+            camera.position.set(0, 0, 5);
+
+            // Renderer
+            renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+            renderer.setSize(container.clientWidth, container.clientHeight);
+            renderer.setPixelRatio(window.devicePixelRatio);
+
+            // Lights
+            const ambientLight = new THREE.AmbientLight(0xffffff, 0.5);
+            scene.add(ambientLight);
+
+            const directionalLight = new THREE.DirectionalLight(0xffffff, 0.8);
+            directionalLight.position.set(5, 10, 7);
+            scene.add(directionalLight);
+
+            const pointLight = new THREE.PointLight(0x4ecdc4, 0.5, 100);
+            pointLight.position.set(-5, 5, 5);
+            scene.add(pointLight);
+
+            // Create humanoid body
+            createHumanoidBody();
+
+            // Handle window resize
+            window.addEventListener('resize', onWindowResize);
+
+            // Initial health data fetch
+            fetchHealthData();
+
+            // Start auto-update every 30 seconds
+            updateInterval = setInterval(fetchHealthData, 30000);
+
+            // Hide loading screen
+            document.getElementById('loading').style.display = 'none';
+
+            // Start animation loop
+            animate();
+        }
+
+        function createHumanoidBody() {
+            bodyGroup = new THREE.Group();
+
+            // Body material (torso)
+            const bodyMaterial = new THREE.MeshPhongMaterial({
+                color: 0x3498db,
+                transparent: true,
+                opacity: 0.9,
+                shininess: 30
+            });
+
+            // Head
+            const headGeometry = new THREE.SphereGeometry(0.4, 32, 32);
+            headMesh = new THREE.Mesh(headGeometry, new THREE.MeshPhongMaterial({
+                color: 0x9b59b6,
+                transparent: true,
+                opacity: 0.9,
+                emissive: 0x9b59b6,
+                emissiveIntensity: 0.3
+            }));
+            headMesh.position.set(0, 1.5, 0);
+            bodyGroup.add(headMesh);
+
+            // Neck
+            const neckGeometry = new THREE.CylinderGeometry(0.15, 0.15, 0.2, 16);
+            const neck = new THREE.Mesh(neckGeometry, bodyMaterial);
+            neck.position.set(0, 1.2, 0);
+            bodyGroup.add(neck);
+
+            // Torso
+            const torsoGeometry = new THREE.BoxGeometry(0.8, 1.2, 0.4);
+            const torso = new THREE.Mesh(torsoGeometry, bodyMaterial);
+            torso.position.set(0, 0.5, 0);
+            bodyGroup.add(torso);
+
+            // Heart area (glowing sphere in chest)
+            const heartGeometry = new THREE.SphereGeometry(0.15, 16, 16);
+            heartMesh = new THREE.Mesh(heartGeometry, new THREE.MeshPhongMaterial({
+                color: 0xff6b6b,
+                emissive: 0xff6b6b,
+                emissiveIntensity: 0.5
+            }));
+            heartMesh.position.set(0.15, 0.6, 0.25);
+            bodyGroup.add(heartMesh);
+
+            // Hips/Pelvis
+            const hipsGeometry = new THREE.BoxGeometry(0.7, 0.3, 0.35);
+            const hips = new THREE.Mesh(hipsGeometry, bodyMaterial);
+            hips.position.set(0, -0.15, 0);
+            bodyGroup.add(hips);
+
+            // Legs
+            const legMaterial = new THREE.MeshPhongMaterial({
+                color: 0x3498db,
+                transparent: true,
+                opacity: 0.9,
+                shininess: 30
+            });
+
+            // Left leg
+            const leftLegGeometry = new THREE.BoxGeometry(0.25, 1, 0.25);
+            leftLeg = new THREE.Mesh(leftLegGeometry, legMaterial.clone());
+            leftLeg.position.set(-0.2, -0.8, 0);
+            bodyGroup.add(leftLeg);
+
+            // Right leg
+            const rightLegGeometry = new THREE.BoxGeometry(0.25, 1, 0.25);
+            rightLeg = new THREE.Mesh(rightLegGeometry, legMaterial.clone());
+            rightLeg.position.set(0.2, -0.8, 0);
+            bodyGroup.add(rightLeg);
+
+            // Arms
+            const armMaterial = new THREE.MeshPhongMaterial({
+                color: 0x3498db,
+                transparent: true,
+                opacity: 0.9,
+                shininess: 30
+            });
+
+            // Left arm
+            const leftArmGeometry = new THREE.BoxGeometry(0.2, 0.8, 0.2);
+            leftArm = new THREE.Mesh(leftArmGeometry, armMaterial.clone());
+            leftArm.position.set(-0.6, 0.4, 0);
+            bodyGroup.add(leftArm);
+
+            // Right arm
+            const rightArmGeometry = new THREE.BoxGeometry(0.2, 0.8, 0.2);
+            rightArm = new THREE.Mesh(rightArmGeometry, armMaterial.clone());
+            rightArm.position.set(0.6, 0.4, 0);
+            bodyGroup.add(rightArm);
+
+            scene.add(bodyGroup);
+        }
+
+        function updateVisualization(data) {
+            healthData = data;
+
+            // Update heart color based on heart rate
+            const heartRate = data.heartRate || 72;
+            let heartColor, heartIntensity;
+            
+            if (heartRate > 100) {
+                heartColor = new THREE.Color(0xff6b6b); // Red - high
+                heartIntensity = 0.8;
+            } else if (heartRate < 60) {
+                heartColor = new THREE.Color(0x3498db); // Blue - low
+                heartIntensity = 0.5;
+            } else {
+                heartColor = new THREE.Color(0x4ecdc4); // Green - normal
+                heartIntensity = 0.4;
+            }
+            
+            heartMesh.material.color = heartColor;
+            heartMesh.material.emissive = heartColor;
+            heartMesh.material.emissiveIntensity = heartIntensity;
+
+            // Update leg opacity based on steps (energy level)
+            const steps = data.steps || 5000;
+            const stepsPercentage = Math.min(steps / 10000, 1);
+            const legOpacity = 0.3 + (stepsPercentage * 0.7);
+            
+            leftLeg.material.opacity = legOpacity;
+            rightLeg.material.opacity = legOpacity;
+
+            // Update head glow based on sleep quality
+            const sleepHours = data.sleepHours || 7;
+            let sleepColor, sleepIntensity;
+            
+            if (sleepHours >= 8) {
+                sleepColor = new THREE.Color(0x9b59b6); // Purple - excellent
+                sleepIntensity = 0.6;
+            } else if (sleepHours >= 6) {
+                sleepColor = new THREE.Color(0x9b59b6); // Purple - good
+                sleepIntensity = 0.4;
+            } else {
+                sleepColor = new THREE.Color(0x7d3c98); // Darker purple - poor
+                sleepIntensity = 0.2;
+            }
+            
+            headMesh.material.color = sleepColor;
+            headMesh.material.emissive = sleepColor;
+            headMesh.material.emissiveIntensity = sleepIntensity;
+
+            // Update UI elements
+            updateUI(data);
+        }
+
+        function updateUI(data) {
+            // Update values
+            document.getElementById('heart-value').textContent = data.heartRate || 72;
+            document.getElementById('steps-value').textContent = 
+                (data.steps || 5000).toLocaleString();
+            document.getElementById('sleep-value').textContent = 
+                (data.sleepHours || 7.5).toFixed(1);
+            document.getElementById('water-value').textContent = 
+                (data.waterMl || 1500).toLocaleString();
+            document.getElementById('calories-value').textContent = 
+                (data.activeCalories || 300).toLocaleString();
+            document.getElementById('weight-value').textContent = 
+                (data.weightKg || 75.0).toFixed(1);
+
+            // Update bars
+            document.getElementById('heart-bar').style.width = 
+                Math.min((data.heartRate || 72) / 1.5, 100) + '%';
+            document.getElementById('steps-bar').style.width = 
+                Math.min((data.steps || 5000) / 100, 100) + '%';
+            document.getElementById('sleep-bar').style.width = 
+                Math.min((data.sleepHours || 7.5) / 8 * 100, 100) + '%';
+            document.getElementById('water-bar').style.width = 
+                Math.min((data.waterMl || 1500) / 2000 * 100, 100) + '%';
+            document.getElementById('calories-bar').style.width = 
+                Math.min((data.activeCalories || 300) / 500 * 100, 100) + '%';
+            document.getElementById('weight-bar').style.width = '50%';
+
+            // Update status indicators
+            const heartRate = data.heartRate || 72;
+            const heartStatus = document.getElementById('heart-status');
+            if (heartRate > 100) {
+                heartStatus.className = 'status-indicator status-danger';
+            } else if (heartRate < 60) {
+                heartStatus.className = 'status-indicator status-warning';
+            } else {
+                heartStatus.className = 'status-indicator status-normal';
+            }
+
+            const sleepHours = data.sleepHours || 7.5;
+            const sleepStatus = document.getElementById('sleep-status');
+            if (sleepHours >= 8) {
+                sleepStatus.className = 'status-indicator status-normal';
+            } else if (sleepHours >= 6) {
+                sleepStatus.className = 'status-indicator status-warning';
+            } else {
+                sleepStatus.className = 'status-indicator status-danger';
+            }
+
+            // Update timestamp
+            const now = new Date();
+            document.getElementById('last-updated').textContent = 
+                now.toLocaleTimeString();
+        }
+
+        async function fetchHealthData() {
+            try {
+                const response = await fetch('/api/health');
+                const data = await response.json();
+                updateVisualization(data);
+            } catch (error) {
+                console.error('Error fetching health data:', error);
+                // Use default values if fetch fails
+                const defaultData = {
+                    heartRate: 72,
+                    steps: 5000,
+                    sleepHours: 7.5,
+                    waterMl: 1500,
+                    activeCalories: 300,
+                    weightKg: 75.0
+                };
+                updateVisualization(defaultData);
+            }
+        }
+
+        function onWindowResize() {
+            const container = document.getElementById('canvas-container');
+            camera.aspect = container.clientWidth / container.clientHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(container.clientWidth, container.clientHeight);
+        }
+
+        function animate() {
+            requestAnimationFrame(animate);
+
+            // Gentle rotation
+            if (bodyGroup) {
+                bodyGroup.rotation.y += 0.003;
+                
+                // Breathing animation
+                const breathingScale = 1 + Math.sin(Date.now() * 0.002) * 0.02;
+                headMesh.scale.set(breathingScale, breathingScale, breathingScale);
+                
+                // Heart beat animation
+                const heartBeat = 1 + Math.sin(Date.now() * 0.01) * 0.1;
+                heartMesh.scale.set(heartBeat, heartBeat, heartBeat);
+            }
+
+            renderer.render(scene, camera);
+        }
+
+        // Initialize when page loads
+        window.addEventListener('load', init);
+    </script>
+</body>
+</html>
