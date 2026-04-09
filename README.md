@@ -5,7 +5,9 @@ A Flask web application that provides a 3D digital twin visualization of health 
 ## Features
 
 - **3D Humanoid Body Visualization** built with Three.js
+- **MakeHuman GLB avatar support** at `static/models/makehuman.glb` with procedural fallback
 - **Real-time health data** fetched from the Health API
+- **Time-series summary derivation** for heart and steps
 - **Color-coded zones**:
   - **Heart area**: Green (normal), Red (high), Blue (low)
   - **Legs**: Opacity based on daily steps/energy level
@@ -140,6 +142,29 @@ The API returns JSON with the following fields:
   "timestamp": "2026-04-08T08:45:00"
 }
 ```
+
+When the upstream API returns time-series arrays, the backend normalizes them and adds summary metrics:
+```json
+{
+  "summary": {
+    "heart": {
+      "current": 67,
+      "min": 61,
+      "max": 142,
+      "avg": 91.4,
+      "samples": 602,
+      "status": "normal"
+    },
+    "steps": {
+      "total": 8091,
+      "samples": 25,
+      "activityLevel": "moderate"
+    }
+  }
+}
+```
+
+If no row exists for `/today`, the app automatically falls back to the latest available record.
 
 ## Visualization Logic
 

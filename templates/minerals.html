@@ -1,0 +1,562 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Nutrient Atlas</title>
+    <style>
+        :root {
+            --bg: #f2f7f3;
+            --panel: #ffffff;
+            --line: #d8e4da;
+            --text: #10261a;
+            --muted: #4b6355;
+            --accent: #1f8a53;
+            --accent-soft: #e8f6ee;
+            --trace: #0f4c81;
+            --trace-soft: #e9f3fb;
+            --vitamin: #8a3f12;
+            --vitamin-soft: #fdf1e8;
+        }
+        * { box-sizing: border-box; }
+        body {
+            margin: 0;
+            font-family: "Avenir Next", "Segoe UI", sans-serif;
+            color: var(--text);
+            background:
+                radial-gradient(1000px 500px at 0% 0%, #ddf3e5, transparent 60%),
+                radial-gradient(900px 450px at 100% 100%, #def0e7, transparent 60%),
+                var(--bg);
+            min-height: 100vh;
+        }
+        body.embedded .page {
+            max-width: 100%;
+            padding: 14px;
+        }
+        body.embedded .topbar {
+            display: none;
+        }
+        .page {
+            max-width: 1280px;
+            margin: 0 auto;
+            padding: 20px;
+        }
+        .topbar {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 12px;
+            margin-bottom: 14px;
+        }
+        .topbar h1 {
+            margin: 0;
+            font-size: 1.4rem;
+            letter-spacing: -0.02em;
+        }
+        .topbar p {
+            margin: 3px 0 0;
+            color: var(--muted);
+            font-size: 0.88rem;
+        }
+        .link-button {
+            border: 1px solid var(--line);
+            background: #fff;
+            color: var(--text);
+            border-radius: 999px;
+            padding: 8px 12px;
+            text-decoration: none;
+            font-size: 0.86rem;
+            font-weight: 600;
+        }
+        .layout {
+            display: grid;
+            grid-template-columns: 1fr 400px;
+            gap: 14px;
+        }
+        .card {
+            background: var(--panel);
+            border: 1px solid var(--line);
+            border-radius: 16px;
+            box-shadow: 0 12px 26px rgba(16, 38, 26, 0.08);
+        }
+        .table-card { padding: 14px; overflow-x: auto; }
+        .table-grid {
+            min-width: 1040px;
+            display: grid;
+            grid-template-columns: repeat(18, minmax(52px, 1fr));
+            grid-template-rows: repeat(7, 82px);
+            gap: 8px;
+        }
+        .tile {
+            border-radius: 12px;
+            border: 1px solid var(--line);
+            display: flex;
+            flex-direction: column;
+            align-items: flex-start;
+            justify-content: center;
+            padding: 10px;
+            cursor: pointer;
+            text-align: left;
+            transition: transform 0.15s ease, box-shadow 0.15s ease;
+            background: var(--accent-soft);
+        }
+        .tile.trace { background: var(--trace-soft); }
+        .tile.vitamin { background: var(--vitamin-soft); }
+        .tile:hover {
+            transform: translateY(-1px);
+            box-shadow: 0 7px 12px rgba(18, 39, 28, 0.14);
+        }
+        .tile.active {
+            outline: 2px solid var(--accent);
+            box-shadow: 0 8px 14px rgba(31, 138, 83, 0.2);
+        }
+        .tile .symbol { font-size: 1.12rem; font-weight: 800; line-height: 1; }
+        .tile .name { margin-top: 5px; font-size: 0.74rem; color: var(--muted); line-height: 1.15; }
+        .tile .cat {
+            margin-top: 4px;
+            font-size: 0.62rem;
+            text-transform: uppercase;
+            letter-spacing: 0.03em;
+            color: #2b5440;
+        }
+        .side-card { padding: 14px; }
+        .details h2 {
+            margin: 0;
+            font-size: 1.1rem;
+        }
+        .details .meta {
+            margin: 4px 0 10px;
+            color: var(--muted);
+            font-size: 0.8rem;
+        }
+        .details p {
+            margin: 0 0 12px;
+            line-height: 1.45;
+            font-size: 0.9rem;
+        }
+        .research {
+            margin: 0 0 14px;
+            padding-left: 18px;
+        }
+        .research li { margin-bottom: 6px; font-size: 0.84rem; }
+        .research a { color: #145c96; }
+        .journal {
+            border-top: 1px solid var(--line);
+            padding-top: 12px;
+        }
+        .journal h3 {
+            margin: 0 0 10px;
+            font-size: 0.92rem;
+        }
+        .field { margin-bottom: 8px; }
+        .field label {
+            display: block;
+            margin-bottom: 4px;
+            font-size: 0.76rem;
+            color: var(--muted);
+            text-transform: uppercase;
+            letter-spacing: 0.03em;
+        }
+        .field input,
+        .field select,
+        .field textarea {
+            width: 100%;
+            border-radius: 8px;
+            border: 1px solid var(--line);
+            padding: 8px 9px;
+            font-size: 0.86rem;
+            font-family: inherit;
+            color: var(--text);
+            background: #fff;
+        }
+        .field textarea { min-height: 72px; resize: vertical; }
+        .actions { display: flex; align-items: center; gap: 10px; margin-top: 8px; }
+        .btn {
+            border: 0;
+            background: var(--accent);
+            color: #fff;
+            border-radius: 8px;
+            padding: 8px 10px;
+            font-size: 0.84rem;
+            font-weight: 700;
+            cursor: pointer;
+        }
+        .status-msg { font-size: 0.76rem; color: var(--muted); }
+        .history {
+            margin-top: 12px;
+            border-top: 1px solid var(--line);
+            padding-top: 10px;
+        }
+        .timeline {
+            margin-top: 10px;
+            border-top: 1px solid var(--line);
+            padding-top: 10px;
+        }
+        .timeline h4 {
+            margin: 0 0 8px;
+            font-size: 0.86rem;
+        }
+        .timeline-meta {
+            font-size: 0.76rem;
+            color: var(--muted);
+            margin-bottom: 8px;
+        }
+        .timeline-svg {
+            width: 100%;
+            height: 90px;
+            display: block;
+            border: 1px solid var(--line);
+            border-radius: 8px;
+            background: linear-gradient(180deg, #f8fcf9, #ffffff);
+        }
+        .timeline-points {
+            margin-top: 8px;
+            display: grid;
+            gap: 5px;
+        }
+        .timeline-row {
+            display: flex;
+            justify-content: space-between;
+            gap: 8px;
+            font-size: 0.75rem;
+            color: #244034;
+            border-bottom: 1px dashed #e0ece4;
+            padding-bottom: 4px;
+        }
+        .history h4 {
+            margin: 0 0 8px;
+            font-size: 0.86rem;
+        }
+        .entry {
+            border: 1px solid var(--line);
+            border-radius: 10px;
+            padding: 8px;
+            margin-bottom: 8px;
+            background: #fff;
+        }
+        .entry .head {
+            display: flex;
+            justify-content: space-between;
+            font-size: 0.72rem;
+            color: var(--muted);
+        }
+        .entry .test {
+            margin-top: 5px;
+            font-size: 0.8rem;
+            font-weight: 600;
+        }
+        .entry .note {
+            margin-top: 5px;
+            font-size: 0.82rem;
+            line-height: 1.4;
+        }
+        @media (max-width: 1040px) {
+            .layout { grid-template-columns: 1fr; }
+            .side-card { order: -1; }
+        }
+    </style>
+</head>
+<body>
+    <div class="page">
+        <div class="topbar">
+            <div>
+                <h1>Nutrient Atlas</h1>
+                <p>Periodic-style map of essential minerals, vitamins, and your own observations.</p>
+            </div>
+            <a class="link-button" href="/">Back to Health Snapshot</a>
+        </div>
+
+        <div class="layout">
+            <section class="card table-card">
+                <div id="table-grid" class="table-grid"></div>
+            </section>
+
+            <aside class="card side-card">
+                <div id="details" class="details"></div>
+                <div class="timeline">
+                    <h4>Value timeline</h4>
+                    <div id="timeline-box" class="timeline-meta">Select a nutrient to load your timeline.</div>
+                </div>
+                <div class="journal">
+                    <h3>Add test / how you felt</h3>
+                    <form id="note-form">
+                        <div class="field">
+                            <label for="test-type">Test</label>
+                            <input id="test-type" name="testType" placeholder="Blood test, supplement trial, meal change">
+                        </div>
+                        <div class="field">
+                            <label for="result">Result</label>
+                            <input id="result" name="result" placeholder="Lab value, dose, or key outcome">
+                        </div>
+                        <div class="field">
+                            <label for="feeling">How You Felt</label>
+                            <select id="feeling" name="feeling">
+                                <option value="">Select</option>
+                                <option value="better">Better</option>
+                                <option value="same">Same</option>
+                                <option value="worse">Worse</option>
+                                <option value="mixed">Mixed</option>
+                            </select>
+                        </div>
+                        <div class="field">
+                            <label for="entry-date">Date</label>
+                            <input id="entry-date" name="entryDate" type="date">
+                        </div>
+                        <div class="field">
+                            <label for="note">Notes</label>
+                            <textarea id="note" name="note" placeholder="Symptoms, changes, timing, and context"></textarea>
+                        </div>
+                        <div class="actions">
+                            <button type="submit" class="btn">Save Entry</button>
+                            <span id="status-msg" class="status-msg"></span>
+                        </div>
+                    </form>
+                </div>
+                <div class="history">
+                    <h4>Your recent entries</h4>
+                    <div id="history-list"></div>
+                </div>
+            </aside>
+        </div>
+    </div>
+
+    <script>
+        const embedded = new URLSearchParams(window.location.search).get("embedded") === "1";
+        if (embedded) {
+            document.body.classList.add("embedded");
+        }
+
+        const tableGrid = document.getElementById("table-grid");
+        const details = document.getElementById("details");
+        const historyList = document.getElementById("history-list");
+        const noteForm = document.getElementById("note-form");
+        const statusMsg = document.getElementById("status-msg");
+        const timelineBox = document.getElementById("timeline-box");
+
+        let minerals = [];
+        let selected = null;
+
+        function esc(value) {
+            return String(value ?? "")
+                .replaceAll("&", "&amp;")
+                .replaceAll("<", "&lt;")
+                .replaceAll(">", "&gt;")
+                .replaceAll('"', "&quot;");
+        }
+
+        function renderTable() {
+            tableGrid.innerHTML = "";
+            minerals.forEach((mineral) => {
+                const button = document.createElement("button");
+                let categoryClass = "";
+                if (mineral.category === "Trace mineral") {
+                    categoryClass = "trace";
+                } else if (mineral.category === "Vitamin" || mineral.category === "Essential nutrient") {
+                    categoryClass = "vitamin";
+                }
+                button.className = `tile ${categoryClass}`;
+                button.style.gridColumn = mineral.col;
+                button.style.gridRow = mineral.row;
+                button.type = "button";
+                button.innerHTML = `
+                    <span class="symbol">${esc(mineral.symbol)}</span>
+                    <span class="name">${esc(mineral.name)}</span>
+                    <span class="cat">${esc(mineral.category)}</span>
+                `;
+                button.addEventListener("click", () => selectMineral(mineral.symbol));
+                button.dataset.symbol = mineral.symbol;
+                tableGrid.appendChild(button);
+            });
+            updateSelectionStyle();
+        }
+
+        function updateSelectionStyle() {
+            const items = tableGrid.querySelectorAll(".tile");
+            items.forEach((item) => {
+                const active = selected && item.dataset.symbol === selected.symbol;
+                item.classList.toggle("active", active);
+            });
+        }
+
+        function renderDetails() {
+            if (!selected) {
+                details.innerHTML = "<p>Select a mineral tile to see details.</p>";
+                return;
+            }
+            const research = (selected.research || [])
+                .map((ref) => `<li><a href="${esc(ref.url)}" target="_blank" rel="noopener noreferrer">${esc(ref.title)}</a></li>`)
+                .join("");
+            details.innerHTML = `
+                <h2>${esc(selected.name)} (${esc(selected.symbol)})</h2>
+                <div class="meta">${esc(selected.category)}</div>
+                <p>${esc(selected.description)}</p>
+                <ul class="research">${research || "<li>No links yet.</li>"}</ul>
+            `;
+        }
+
+        async function loadHistory() {
+            if (!selected) {
+                historyList.innerHTML = "";
+                return;
+            }
+            historyList.innerHTML = "Loading...";
+            try {
+                const response = await fetch(`/api/mineral-notes?mineral=${encodeURIComponent(selected.symbol)}`);
+                const payload = await response.json();
+                const notes = payload.notes || [];
+                if (!notes.length) {
+                    historyList.innerHTML = '<div class="status-msg">No entries yet for this mineral.</div>';
+                    return;
+                }
+                historyList.innerHTML = notes.map((note) => `
+                    <article class="entry">
+                        <div class="head">
+                            <span>${esc(note.entryDate || "")}</span>
+                            <span>${esc(note.source === "lab" ? "lab" : (note.feeling || ""))}</span>
+                        </div>
+                        <div class="test">${esc(note.testType || "Observation")} ${note.result ? `- ${esc(note.result)}` : ""}</div>
+                        <div class="note">${esc(note.note || "")}</div>
+                    </article>
+                `).join("");
+            } catch (error) {
+                historyList.innerHTML = '<div class="status-msg">Could not load entries.</div>';
+            }
+        }
+
+        function formatDate(value) {
+            const dt = new Date(`${value}T00:00:00`);
+            if (Number.isNaN(dt.getTime())) {
+                return value;
+            }
+            return dt.toLocaleDateString(undefined, { day: "2-digit", month: "short", year: "numeric" });
+        }
+
+        function renderTimeline(series) {
+            if (!Array.isArray(series) || series.length === 0) {
+                timelineBox.innerHTML = "No numeric timeline entries yet for this nutrient.";
+                return;
+            }
+            const width = 320;
+            const height = 90;
+            const pad = 12;
+
+            timelineBox.innerHTML = series.map((marker) => {
+                const points = marker.points || [];
+                if (!points.length) {
+                    return "";
+                }
+                const values = points.map((item) => Number(item.value));
+                const minVal = Math.min(...values);
+                const maxVal = Math.max(...values);
+                const xStep = points.length > 1 ? (width - (pad * 2)) / (points.length - 1) : 0;
+                const yFor = (value) => {
+                    if (maxVal === minVal) {
+                        return height / 2;
+                    }
+                    const ratio = (value - minVal) / (maxVal - minVal);
+                    return height - pad - (ratio * (height - (pad * 2)));
+                };
+
+                const linePoints = points.map((item, index) => `${pad + (index * xStep)},${yFor(Number(item.value))}`).join(" ");
+                const dots = points.map((item, index) => {
+                    const x = pad + (index * xStep);
+                    const y = yFor(Number(item.value));
+                    return `<circle cx="${x}" cy="${y}" r="2.7" fill="${item.source === "lab" ? "#0f4c81" : "#1f8a53"}"></circle>`;
+                }).join("");
+
+                const latest = marker.latest || points[points.length - 1];
+                const latestUnit = marker.unit ? ` ${marker.unit}` : "";
+                const rows = points.slice(-3).reverse().map((item) => `
+                    <div class="timeline-row">
+                        <span>${esc(formatDate(item.date))}</span>
+                        <span>${esc(Number(item.value).toFixed(2))}${esc(marker.unit ? ` ${marker.unit}` : "")}</span>
+                    </div>
+                `).join("");
+
+                return `
+                    <div class="timeline-meta"><strong>${esc(marker.label)}</strong>: ${esc(Number(latest.value).toFixed(2))}${esc(latestUnit)} (${esc(formatDate(latest.date))})</div>
+                    <svg class="timeline-svg" viewBox="0 0 ${width} ${height}" preserveAspectRatio="none" role="img" aria-label="Timeline chart">
+                        <polyline points="${linePoints}" fill="none" stroke="#1f8a53" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"></polyline>
+                        ${dots}
+                    </svg>
+                    <div class="timeline-points">${rows}</div>
+                `;
+            }).join("");
+        }
+
+        async function loadTimeline() {
+            if (!selected) {
+                timelineBox.innerHTML = "";
+                return;
+            }
+            timelineBox.innerHTML = "Loading timeline...";
+            try {
+                const response = await fetch(`/api/mineral-timeline?mineral=${encodeURIComponent(selected.symbol)}`);
+                const payload = await response.json();
+                renderTimeline(payload.series || []);
+            } catch (error) {
+                timelineBox.innerHTML = "Could not load timeline.";
+            }
+        }
+
+        async function selectMineral(symbol) {
+            selected = minerals.find((item) => item.symbol === symbol) || null;
+            renderDetails();
+            updateSelectionStyle();
+            await Promise.all([loadHistory(), loadTimeline()]);
+        }
+
+        noteForm.addEventListener("submit", async (event) => {
+            event.preventDefault();
+            if (!selected) {
+                statusMsg.textContent = "Choose a mineral first.";
+                return;
+            }
+            const formData = new FormData(noteForm);
+            const payload = {
+                mineral: selected.symbol,
+                testType: formData.get("testType"),
+                result: formData.get("result"),
+                feeling: formData.get("feeling"),
+                entryDate: formData.get("entryDate"),
+                note: formData.get("note")
+            };
+            statusMsg.textContent = "Saving...";
+            try {
+                const response = await fetch("/api/mineral-notes", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify(payload)
+                });
+                if (!response.ok) {
+                    throw new Error("save-failed");
+                }
+                noteForm.reset();
+                statusMsg.textContent = "Saved.";
+                await loadHistory();
+            } catch (error) {
+                statusMsg.textContent = "Could not save.";
+            }
+        });
+
+        async function init() {
+            details.innerHTML = "<p>Loading minerals...</p>";
+            try {
+                const response = await fetch("/api/minerals");
+                const payload = await response.json();
+                minerals = payload.minerals || [];
+                renderTable();
+                if (minerals.length) {
+                    await selectMineral(minerals[0].symbol);
+                } else {
+                    details.innerHTML = "<p>No mineral data found.</p>";
+                }
+            } catch (error) {
+                details.innerHTML = "<p>Could not load mineral data.</p>";
+            }
+        }
+
+        init();
+    </script>
+</body>
+</html>

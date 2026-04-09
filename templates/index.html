@@ -5,21 +5,71 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>3D Health Digital Twin</title>
     <style>
+        :root {
+            --bg: #f3f5f8;
+            --panel: rgba(255, 255, 255, 0.78);
+            --text: #111827;
+            --muted: #6b7280;
+            --line: rgba(17, 24, 39, 0.08);
+            --accent: #2f80ed;
+            --ok: #22c55e;
+            --warn: #f59e0b;
+            --danger: #ef4444;
+        }
         * {
             margin: 0;
             padding: 0;
             box-sizing: border-box;
         }
         body {
-            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
-            background: linear-gradient(135deg, #1a1a2e 0%, #16213e 100%);
-            color: #fff;
+            font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "Segoe UI", Roboto, sans-serif;
+            background:
+                radial-gradient(1200px 600px at 0% 0%, rgba(47, 128, 237, 0.09), transparent 60%),
+                radial-gradient(1000px 500px at 100% 100%, rgba(17, 24, 39, 0.06), transparent 55%),
+                var(--bg);
+            color: var(--text);
             min-height: 100vh;
             overflow: hidden;
         }
         .container {
             display: flex;
             height: 100vh;
+        }
+        .menu-bar {
+            position: fixed;
+            top: 12px;
+            left: 12px;
+            z-index: 1200;
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            background: rgba(255, 255, 255, 0.82);
+            border: 1px solid var(--line);
+            border-radius: 999px;
+            padding: 6px;
+            backdrop-filter: blur(12px);
+            box-shadow: 0 10px 22px rgba(17, 24, 39, 0.12);
+        }
+        .menu-btn {
+            border: none;
+            background: transparent;
+            color: #374151;
+            font-size: 0.78rem;
+            font-weight: 600;
+            padding: 8px 12px;
+            border-radius: 999px;
+            cursor: pointer;
+            transition: background 0.2s ease, color 0.2s ease;
+        }
+        .menu-btn.active {
+            background: #111827;
+            color: #ffffff;
+        }
+        .view {
+            display: none;
+        }
+        .view.active {
+            display: flex;
         }
         #canvas-container {
             flex: 1;
@@ -31,143 +81,461 @@
             display: block;
         }
         .side-panel {
-            width: 320px;
-            background: rgba(0, 0, 0, 0.7);
-            padding: 20px;
+            width: 360px;
+            margin: 0;
+            border-radius: 0;
+            background: var(--panel);
+            border: none;
+            border-left: 1px solid var(--line);
+            backdrop-filter: blur(18px) saturate(135%);
+            box-shadow: none;
+            padding: 18px;
             overflow-y: auto;
-            border-left: 1px solid rgba(255, 255, 255, 0.1);
+            height: 100vh;
+        }
+        .hud-rail, .hud-eyebrow, .legend {
+            display: none;
         }
         .panel-header {
-            text-align: center;
-            margin-bottom: 30px;
-            padding-bottom: 20px;
-            border-bottom: 1px solid rgba(255, 255, 255, 0.2);
+            margin-bottom: 14px;
+            padding-bottom: 12px;
+            border-bottom: 1px solid var(--line);
         }
         .panel-header h1 {
-            font-size: 1.5rem;
-            color: #4ecdc4;
-            margin-bottom: 5px;
+            font-size: 1.15rem;
+            line-height: 1.2;
+            font-weight: 700;
+            letter-spacing: -0.01em;
         }
         .panel-header p {
-            font-size: 0.9rem;
-            color: #aaa;
+            margin-top: 4px;
+            color: var(--muted);
+            font-size: 0.88rem;
+        }
+        .snapshot-tabs {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 6px;
+            margin-bottom: 10px;
+        }
+        .snapshot-tab-btn {
+            border: 1px solid var(--line);
+            background: #ffffff;
+            color: #4b5563;
+            font-size: 0.74rem;
+            font-weight: 600;
+            padding: 8px 10px;
+            border-radius: 10px;
+            cursor: pointer;
+        }
+        .snapshot-tab-btn.active {
+            background: #111827;
+            color: #ffffff;
+            border-color: #111827;
+        }
+        .snapshot-tab-panel {
+            display: none;
+        }
+        .snapshot-tab-panel.active {
+            display: block;
+        }
+        .metric-grid {
+            display: grid;
+            grid-template-columns: 1fr;
+            gap: 10px;
         }
         .metric-card {
-            background: rgba(255, 255, 255, 0.05);
             border-radius: 12px;
-            padding: 15px;
-            margin-bottom: 15px;
-            border-left: 4px solid;
+            border: 1px solid var(--line);
+            background: #ffffff;
+            padding: 10px;
         }
-        .metric-card.heart { border-color: #ff6b6b; }
-        .metric-card.steps { border-color: #4ecdc4; }
-        .metric-card.sleep { border-color: #9b59b6; }
-        .metric-card.water { border-color: #3498db; }
-        .metric-card.calories { border-color: #f39c12; }
-        .metric-card.weight { border-color: #2ecc71; }
         .metric-label {
-            font-size: 0.85rem;
-            color: #aaa;
+            display: flex;
+            align-items: center;
+            font-size: 0.72rem;
             text-transform: uppercase;
-            letter-spacing: 1px;
+            letter-spacing: 0.04em;
+            color: #6b7280;
         }
+        .status-indicator {
+            width: 7px;
+            height: 7px;
+            border-radius: 50%;
+            margin-right: 7px;
+        }
+        .status-normal { background: var(--ok); }
+        .status-warning { background: var(--warn); }
+        .status-danger { background: var(--danger); }
         .metric-value {
-            font-size: 1.8rem;
-            font-weight: bold;
-            margin: 5px 0;
+            margin-top: 4px;
+            font-size: 1.45rem;
+            line-height: 1.1;
+            font-weight: 650;
+            letter-spacing: -0.02em;
+            color: #111827;
         }
         .metric-unit {
-            font-size: 0.9rem;
-            color: #888;
+            margin-top: 1px;
+            font-size: 0.74rem;
+            color: #6b7280;
+            text-transform: uppercase;
+            letter-spacing: 0.04em;
         }
         .metric-bar {
-            height: 6px;
-            background: rgba(255, 255, 255, 0.1);
-            border-radius: 3px;
-            margin-top: 10px;
+            margin-top: 8px;
+            height: 5px;
+            border-radius: 999px;
+            background: #eef2f7;
             overflow: hidden;
         }
         .metric-bar-fill {
             height: 100%;
-            border-radius: 3px;
-            transition: width 0.5s ease;
+            border-radius: inherit;
+            transition: width 0.35s ease;
         }
-        .heart .metric-value { color: #ff6b6b; }
-        .heart .metric-bar-fill { background: #ff6b6b; }
-        .steps .metric-value { color: #4ecdc4; }
-        .steps .metric-bar-fill { background: #4ecdc4; }
-        .sleep .metric-value { color: #9b59b6; }
-        .sleep .metric-bar-fill { background: #9b59b6; }
-        .water .metric-value { color: #3498db; }
-        .water .metric-bar-fill { background: #3498db; }
-        .calories .metric-value { color: #f39c12; }
-        .calories .metric-bar-fill { background: #f39c12; }
-        .weight .metric-value { color: #2ecc71; }
-        .weight .metric-bar-fill { background: #2ecc71; }
-        .status-indicator {
-            display: inline-block;
-            width: 10px;
-            height: 10px;
-            border-radius: 50%;
-            margin-right: 8px;
-            animation: pulse 2s infinite;
-        }
-        .status-normal { background: #2ecc71; }
-        .status-warning { background: #f39c12; }
-        .status-danger { background: #e74c3c; }
-        @keyframes pulse {
-            0%, 100% { opacity: 1; }
-            50% { opacity: 0.5; }
-        }
+        .heart .metric-bar-fill { background: #ef4444; }
+        .steps .metric-bar-fill { background: #2f80ed; }
+        .sleep .metric-bar-fill { background: #6366f1; }
+        .water .metric-bar-fill { background: #0ea5e9; }
+        .calories .metric-bar-fill { background: #f59e0b; }
+        .weight .metric-bar-fill { background: #10b981; }
         .last-updated {
-            text-align: center;
-            margin-top: 20px;
-            font-size: 0.8rem;
-            color: #666;
+            margin-top: 10px;
+            padding: 8px 2px 2px;
+            color: #6b7280;
+            font-size: 0.72rem;
+            text-transform: uppercase;
+            letter-spacing: 0.04em;
+            text-align: left;
         }
-        .legend {
-            margin-top: 20px;
-            padding-top: 20px;
-            border-top: 1px solid rgba(255, 255, 255, 0.1);
+        .condition-panel {
+            border: 1px solid var(--line);
+            border-radius: 14px;
+            background: rgba(255, 255, 255, 0.9);
+            padding: 10px;
         }
-        .legend h3 {
-            font-size: 0.9rem;
-            margin-bottom: 10px;
-            color: #aaa;
-        }
-        .legend-item {
+        .condition-header {
             display: flex;
             align-items: center;
-            margin-bottom: 8px;
-            font-size: 0.85rem;
+            justify-content: space-between;
+            gap: 8px;
         }
-        .legend-color {
-            width: 20px;
-            height: 20px;
-            border-radius: 4px;
-            margin-right: 10px;
+        .condition-title {
+            font-size: 0.88rem;
+            font-weight: 650;
+            color: #111827;
+        }
+        .condition-badge {
+            font-size: 0.68rem;
+            text-transform: uppercase;
+            letter-spacing: 0.04em;
+            border-radius: 999px;
+            padding: 4px 7px;
+            border: 1px solid var(--line);
+            color: #374151;
+            background: #f9fafb;
+        }
+        .condition-summary {
+            margin-top: 7px;
+            font-size: 0.8rem;
+            color: #374151;
+            line-height: 1.4;
+        }
+        .condition-meta {
+            margin-top: 8px;
+            font-size: 0.74rem;
+            color: #6b7280;
+            line-height: 1.35;
+        }
+        .condition-hint {
+            margin-top: 6px;
+            font-size: 0.72rem;
+            color: #6b7280;
+        }
+        .lab-report-date {
+            font-size: 0.74rem;
+            color: #6b7280;
+            margin-bottom: 10px;
+            text-transform: uppercase;
+            letter-spacing: 0.04em;
+        }
+        .lab-slice-grid {
+            display: grid;
+            grid-template-columns: 1fr;
+            gap: 10px;
+        }
+        .lab-slice {
+            border-radius: 12px;
+            border: 1px solid var(--line);
+            background: #ffffff;
+            padding: 10px;
+        }
+        .lab-slice-title {
+            font-size: 0.7rem;
+            text-transform: uppercase;
+            letter-spacing: 0.04em;
+            color: #6b7280;
+        }
+        .lab-slice-value {
+            margin-top: 3px;
+            font-size: 1rem;
+            font-weight: 700;
+            color: #111827;
+            line-height: 1.15;
+        }
+        .lab-slice-meta {
+            margin-top: 4px;
+            font-size: 0.68rem;
+            color: #6b7280;
+        }
+        .lab-slice-expected {
+            margin-top: 4px;
+            font-size: 0.68rem;
+            color: #1f2937;
+            font-weight: 600;
+        }
+        .lab-sparkline {
+            width: 100%;
+            height: 34px;
+            display: block;
+            margin-top: 6px;
         }
         .loading-overlay {
             position: absolute;
-            top: 0;
-            left: 0;
-            right: 0;
-            bottom: 0;
-            background: rgba(0, 0, 0, 0.8);
+            inset: 0;
+            background: rgba(255, 255, 255, 0.72);
             display: flex;
             justify-content: center;
             align-items: center;
             z-index: 1000;
         }
         .loading-text {
-            font-size: 1.2rem;
-            color: #4ecdc4;
+            color: #374151;
+            font-size: 0.9rem;
+            font-weight: 600;
+            letter-spacing: 0.02em;
+        }
+        .goals-view {
+            width: 100%;
+            min-height: 100vh;
+            padding: 72px 16px 20px;
+            align-items: flex-start;
+            justify-content: stretch;
+        }
+        .goals-card {
+            width: 100%;
+            background: rgba(255, 255, 255, 0.85);
+            border: 1px solid var(--line);
+            border-radius: 20px;
+            padding: 18px;
+            box-shadow: 0 18px 40px rgba(17, 24, 39, 0.1);
+            backdrop-filter: blur(18px) saturate(130%);
+        }
+        .goals-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-end;
+            gap: 14px;
+            margin-bottom: 12px;
+        }
+        .goals-controls {
+            display: flex;
+            gap: 8px;
+            align-items: center;
+        }
+        .goals-select {
+            border: 1px solid var(--line);
+            background: rgba(255, 255, 255, 0.95);
+            border-radius: 10px;
+            padding: 7px 10px;
+            font-size: 0.78rem;
+            color: #374151;
+        }
+        .goals-header h2 {
+            font-size: 1.18rem;
+            letter-spacing: -0.01em;
+        }
+        .goals-header p {
+            color: var(--muted);
+            font-size: 0.86rem;
+            margin-top: 4px;
+        }
+        .goals-stats {
+            display: grid;
+            grid-template-columns: repeat(4, minmax(120px, 1fr));
+            gap: 8px;
+            margin-bottom: 12px;
+        }
+        .goals-stat {
+            border: 1px solid var(--line);
+            border-radius: 10px;
+            background: rgba(255, 255, 255, 0.92);
+            padding: 10px;
+        }
+        .goals-stat-label {
+            font-size: 0.68rem;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+            color: #6b7280;
+        }
+        .goals-stat-value {
+            margin-top: 2px;
+            font-size: 1.1rem;
+            font-weight: 700;
+            color: #111827;
+            line-height: 1.2;
+        }
+        .goals-legend {
+            display: inline-flex;
+            gap: 6px;
+            align-items: center;
+            color: #6b7280;
+            font-size: 0.74rem;
+        }
+        .goals-swatch {
+            width: 11px;
+            height: 11px;
+            border-radius: 3px;
+            border: 1px solid rgba(0, 0, 0, 0.04);
+        }
+        .goals-grid-wrap {
+            overflow-x: auto;
+            padding-bottom: 6px;
+        }
+        .goal-panels {
+            display: grid;
+            grid-template-columns: 1fr;
+            gap: 10px;
+        }
+        .goal-panel {
+            border: 1px solid var(--line);
+            border-radius: 12px;
+            background: rgba(255, 255, 255, 0.93);
+            padding: 10px;
+        }
+        .goal-panel-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: baseline;
+            margin-bottom: 8px;
+        }
+        .goal-panel-title {
+            font-size: 0.86rem;
+            font-weight: 650;
+            color: #111827;
+        }
+        .goal-panel-meta {
+            font-size: 0.72rem;
+            color: #6b7280;
+        }
+        .goals-grid {
+            display: grid;
+            grid-auto-flow: column;
+            grid-template-rows: repeat(7, 12px);
+            grid-auto-columns: 12px;
+            gap: 4px;
+            align-items: center;
+            min-height: 108px;
+        }
+        .goal-cell {
+            width: 12px;
+            height: 12px;
+            border-radius: 3px;
+            background: #e5e7eb;
+        }
+        .goal-cell.i1 { background: #fecaca; }
+        .goal-cell.i2 { background: #fdba74; }
+        .goal-cell.i3 { background: #bef264; }
+        .goal-cell.i4 { background: #4ade80; }
+        .goals-summary {
+            margin-top: 14px;
+            color: #4b5563;
+            font-size: 0.82rem;
+        }
+        .minerals-view {
+            width: 100%;
+            min-height: 100vh;
+            padding-top: 58px;
+            background: transparent;
+        }
+        .minerals-frame {
+            width: 100%;
+            height: calc(100vh - 58px);
+            border: none;
+            display: block;
+            background: transparent;
+        }
+        .ai-view {
+            width: 100%;
+            min-height: 100vh;
+            padding-top: 58px;
+            background: transparent;
+        }
+        .ai-frame {
+            width: 100%;
+            height: calc(100vh - 58px);
+            border: none;
+            display: block;
+            background: transparent;
+        }
+        #goals-view,
+        #minerals-view,
+        #ai-view {
+            display: none;
+        }
+        #goals-view.active,
+        #minerals-view.active,
+        #ai-view.active {
+            display: flex;
+        }
+        @media (max-width: 1024px) {
+            .side-panel {
+                width: 340px;
+            }
+        }
+        @media (max-width: 860px) {
+            body { overflow: auto; }
+            .container {
+                flex-direction: column;
+                height: auto;
+                min-height: 100vh;
+            }
+            #canvas-container { min-height: 56vh; }
+            .side-panel {
+                width: 100%;
+                margin: 0;
+                border-left: none;
+                border-top: 1px solid var(--line);
+                height: auto;
+            }
+            .goals-header {
+                flex-direction: column;
+                align-items: flex-start;
+            }
+            .goals-controls {
+                width: 100%;
+            }
+            .goals-select {
+                flex: 1;
+            }
+            .goals-stats {
+                grid-template-columns: 1fr 1fr;
+            }
         }
     </style>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
 </head>
 <body>
-    <div class="container">
+    <div class="menu-bar" role="tablist" aria-label="View selector">
+        <button class="menu-btn active" id="btn-live" onclick="switchView('live')">Live Twin</button>
+        <button class="menu-btn" id="btn-goals" onclick="switchView('goals')">Goals Heatmap</button>
+        <button class="menu-btn" id="btn-minerals" onclick="switchView('minerals')">Nutrient Atlas</button>
+        <button class="menu-btn" id="btn-ai" onclick="switchView('ai')">AI</button>
+    </div>
+
+    <div class="container view active" id="live-view">
         <div id="canvas-container">
             <canvas id="three-canvas"></canvas>
             <div id="loading" class="loading-overlay">
@@ -175,177 +543,981 @@
             </div>
         </div>
         <div class="side-panel">
+            <div class="hud-rail"></div>
             <div class="panel-header">
-                <h1>Health Digital Twin</h1>
-                <p>Your 3D body visualization</p>
+                <div class="hud-eyebrow">Cognitive Bio Interface</div>
+                <h1>Health Snapshot</h1>
+                <p>Today at a glance</p>
             </div>
 
-            <div class="metric-card heart">
-                <div class="metric-label">
-                    <span class="status-indicator" id="heart-status"></span>
-                    Heart Rate
-                </div>
-                <div class="metric-value" id="heart-value">72</div>
-                <div class="metric-unit">BPM</div>
-                <div class="metric-bar">
-                    <div class="metric-bar-fill" id="heart-bar" style="width: 72%"></div>
-                </div>
+            <div class="snapshot-tabs" role="tablist" aria-label="Health snapshot sections">
+                <button class="snapshot-tab-btn active" data-tab="vitals" aria-selected="true" onclick="switchSnapshotTab('vitals')">Vitals</button>
+                <button class="snapshot-tab-btn" data-tab="condition" aria-selected="false" onclick="switchSnapshotTab('condition')">Body Notes</button>
+                <button class="snapshot-tab-btn" data-tab="labs" aria-selected="false" onclick="switchSnapshotTab('labs')">Lab Slices</button>
             </div>
 
-            <div class="metric-card steps">
-                <div class="metric-label">
-                    <span class="status-indicator status-normal"></span>
-                    Daily Steps
+            <div class="snapshot-tab-panel active" id="snapshot-tab-vitals">
+                <div class="metric-grid">
+                    <div class="metric-card heart">
+                    <div class="metric-label">
+                        <span class="status-indicator" id="heart-status"></span>
+                        Heart Rate
+                    </div>
+                    <div class="metric-value" id="heart-value">72</div>
+                    <div class="metric-unit">BPM</div>
+                    <div class="metric-bar">
+                        <div class="metric-bar-fill" id="heart-bar" style="width: 72%"></div>
+                    </div>
+                    </div>
+                    <div class="metric-card steps">
+                    <div class="metric-label">
+                        <span class="status-indicator status-normal"></span>
+                        Daily Steps
+                    </div>
+                    <div class="metric-value" id="steps-value">5,000</div>
+                    <div class="metric-unit">steps</div>
+                    <div class="metric-bar">
+                        <div class="metric-bar-fill" id="steps-bar" style="width: 50%"></div>
+                    </div>
+                    </div>
+                    <div class="metric-card sleep">
+                    <div class="metric-label">
+                        <span class="status-indicator" id="sleep-status"></span>
+                        Sleep Quality
+                    </div>
+                    <div class="metric-value" id="sleep-value">7.5</div>
+                    <div class="metric-unit">hours</div>
+                    <div class="metric-bar">
+                        <div class="metric-bar-fill" id="sleep-bar" style="width: 94%"></div>
+                    </div>
+                    </div>
+                    <div class="metric-card water">
+                    <div class="metric-label">
+                        <span class="status-indicator status-normal"></span>
+                        Hydration
+                    </div>
+                    <div class="metric-value" id="water-value">1,500</div>
+                    <div class="metric-unit">ml</div>
+                    <div class="metric-bar">
+                        <div class="metric-bar-fill" id="water-bar" style="width: 75%"></div>
+                    </div>
+                    </div>
+                    <div class="metric-card calories">
+                    <div class="metric-label">
+                        <span class="status-indicator status-normal"></span>
+                        Active Calories
+                    </div>
+                    <div class="metric-value" id="calories-value">300</div>
+                    <div class="metric-unit">kcal</div>
+                    <div class="metric-bar">
+                        <div class="metric-bar-fill" id="calories-bar" style="width: 30%"></div>
+                    </div>
+                    </div>
+                    <div class="metric-card weight">
+                    <div class="metric-label">
+                        <span class="status-indicator status-normal"></span>
+                        Weight
+                    </div>
+                    <div class="metric-value" id="weight-value">75.0</div>
+                    <div class="metric-unit">kg</div>
+                    <div class="metric-bar">
+                        <div class="metric-bar-fill" id="weight-bar" style="width: 50%"></div>
+                    </div>
+                    </div>
                 </div>
-                <div class="metric-value" id="steps-value">5,000</div>
-                <div class="metric-unit">steps</div>
-                <div class="metric-bar">
-                    <div class="metric-bar-fill" id="steps-bar" style="width: 50%"></div>
-                </div>
-            </div>
-
-            <div class="metric-card sleep">
-                <div class="metric-label">
-                    <span class="status-indicator" id="sleep-status"></span>
-                    Sleep Quality
-                </div>
-                <div class="metric-value" id="sleep-value">7.5</div>
-                <div class="metric-unit">hours</div>
-                <div class="metric-bar">
-                    <div class="metric-bar-fill" id="sleep-bar" style="width: 94%"></div>
-                </div>
-            </div>
-
-            <div class="metric-card water">
-                <div class="metric-label">
-                    <span class="status-indicator status-normal"></span>
-                    Hydration
-                </div>
-                <div class="metric-value" id="water-value">1,500</div>
-                <div class="metric-unit">ml</div>
-                <div class="metric-bar">
-                    <div class="metric-bar-fill" id="water-bar" style="width: 75%"></div>
-                </div>
-            </div>
-
-            <div class="metric-card calories">
-                <div class="metric-label">
-                    <span class="status-indicator status-normal"></span>
-                    Active Calories
-                </div>
-                <div class="metric-value" id="calories-value">300</div>
-                <div class="metric-unit">kcal</div>
-                <div class="metric-bar">
-                    <div class="metric-bar-fill" id="calories-bar" style="width: 30%"></div>
-                </div>
-            </div>
-
-            <div class="metric-card weight">
-                <div class="metric-label">
-                    <span class="status-indicator status-normal"></span>
-                    Weight
-                </div>
-                <div class="metric-value" id="weight-value">75.0</div>
-                <div class="metric-unit">kg</div>
-                <div class="metric-bar">
-                    <div class="metric-bar-fill" id="weight-bar" style="width: 50%"></div>
-                </div>
-            </div>
-
-            <div class="legend">
-                <h3>Body Visualization Legend</h3>
-                <div class="legend-item">
-                    <div class="legend-color" style="background: #ff6b6b;"></div>
-                    <span>High heart rate (red)</span>
-                </div>
-                <div class="legend-item">
-                    <div class="legend-color" style="background: #4ecdc4;"></div>
-                    <span>Normal heart rate (green)</span>
-                </div>
-                <div class="legend-item">
-                    <div class="legend-color" style="background: #3498db;"></div>
-                    <span>Low heart rate (blue)</span>
-                </div>
-                <div class="legend-item">
-                    <div class="legend-color" style="background: rgba(255, 255, 255, 0.3);"></div>
-                    <span>Leg opacity = energy level</span>
-                </div>
-                <div class="legend-item">
-                    <div class="legend-color" style="background: rgba(155, 89, 182, 0.8);"></div>
-                    <span>Head glow = sleep quality</span>
+                <div class="last-updated">
+                    Data timestamp: <span id="last-updated">--</span>
                 </div>
             </div>
 
-            <div class="last-updated">
-                Last updated: <span id="last-updated">--</span>
+            <div class="snapshot-tab-panel" id="snapshot-tab-condition">
+                <div class="condition-panel" aria-live="polite">
+                    <div class="condition-header">
+                        <div class="condition-title" id="condition-title">Body Notes</div>
+                        <div class="condition-badge" id="condition-badge">Hover</div>
+                    </div>
+                    <div class="condition-summary" id="condition-summary">
+                        Hover over a highlighted body area to see tracked indications and quick history.
+                    </div>
+                    <div class="condition-meta" id="condition-meta">
+                        Tip: Click a highlighted area to pin the note while rotating.
+                    </div>
+                    <div class="condition-hint">Tracked: right shoulder, feet, and back</div>
+                </div>
+            </div>
+
+            <div class="snapshot-tab-panel" id="snapshot-tab-labs">
+                <p id="lab-report-date" class="lab-report-date">Timeline from latest clinical report</p>
+                <div id="lab-slice-grid" class="lab-slice-grid">
+                    <div class="lab-slice">
+                        <div class="lab-slice-title">Loading</div>
+                        <div class="lab-slice-value">--</div>
+                        <div class="lab-slice-meta">Preparing your trend slices...</div>
+                    </div>
+                </div>
             </div>
         </div>
     </div>
 
+    <div class="goals-view view" id="goals-view">
+        <div class="goals-card">
+            <div class="goals-header">
+                <div>
+                    <h2>Health Goals Consistency</h2>
+                    <p>GitHub-style daily heatmap across your health targets</p>
+                </div>
+                <div class="goals-controls">
+                    <select class="goals-select" id="goals-range" onchange="onGoalsFilterChange()">
+                        <option value="30" selected>Last 30 days</option>
+                        <option value="90">Last 3 months</option>
+                        <option value="180">Last 6 months</option>
+                    </select>
+                </div>
+            </div>
+            <div class="goals-stats">
+                <div class="goals-stat">
+                    <div class="goals-stat-label">Average Score</div>
+                    <div class="goals-stat-value" id="stat-avg">--</div>
+                </div>
+                <div class="goals-stat">
+                    <div class="goals-stat-label">Active Days</div>
+                    <div class="goals-stat-value" id="stat-active">--</div>
+                </div>
+                <div class="goals-stat">
+                    <div class="goals-stat-label">Best Streak</div>
+                    <div class="goals-stat-value" id="stat-streak">--</div>
+                </div>
+                <div class="goals-stat">
+                    <div class="goals-stat-label">Goals Met</div>
+                    <div class="goals-stat-value" id="stat-met">--</div>
+                </div>
+            </div>
+            <div class="goals-legend">
+                    <span>Less</span>
+                    <span class="goals-swatch"></span>
+                    <span class="goals-swatch" style="background:#fecaca;"></span>
+                    <span class="goals-swatch" style="background:#fdba74;"></span>
+                    <span class="goals-swatch" style="background:#bef264;"></span>
+                    <span class="goals-swatch" style="background:#4ade80;"></span>
+                    <span>More</span>
+            </div>
+            <div class="goal-panels">
+                <div class="goal-panel">
+                    <div class="goal-panel-header">
+                        <div class="goal-panel-title">Overall</div>
+                        <div class="goal-panel-meta" id="goals-meta-overall">--</div>
+                    </div>
+                    <div class="goals-grid-wrap">
+                        <div class="goals-grid" id="goals-grid-overall" aria-live="polite"></div>
+                    </div>
+                </div>
+                <div class="goal-panel">
+                    <div class="goal-panel-header">
+                        <div class="goal-panel-title">Steps</div>
+                        <div class="goal-panel-meta" id="goals-meta-steps">--</div>
+                    </div>
+                    <div class="goals-grid-wrap">
+                        <div class="goals-grid" id="goals-grid-steps"></div>
+                    </div>
+                </div>
+                <div class="goal-panel">
+                    <div class="goal-panel-header">
+                        <div class="goal-panel-title">Heart Balance</div>
+                        <div class="goal-panel-meta" id="goals-meta-heartStatus">--</div>
+                    </div>
+                    <div class="goals-grid-wrap">
+                        <div class="goals-grid" id="goals-grid-heartStatus"></div>
+                    </div>
+                </div>
+                <div class="goal-panel">
+                    <div class="goal-panel-header">
+                        <div class="goal-panel-title">Sleep</div>
+                        <div class="goal-panel-meta" id="goals-meta-sleepHours">--</div>
+                    </div>
+                    <div class="goals-grid-wrap">
+                        <div class="goals-grid" id="goals-grid-sleepHours"></div>
+                    </div>
+                </div>
+                <div class="goal-panel">
+                    <div class="goal-panel-header">
+                        <div class="goal-panel-title">Hydration</div>
+                        <div class="goal-panel-meta" id="goals-meta-waterMl">--</div>
+                    </div>
+                    <div class="goals-grid-wrap">
+                        <div class="goals-grid" id="goals-grid-waterMl"></div>
+                    </div>
+                </div>
+                <div class="goal-panel">
+                    <div class="goal-panel-header">
+                        <div class="goal-panel-title">Active Calories</div>
+                        <div class="goal-panel-meta" id="goals-meta-activeCalories">--</div>
+                    </div>
+                    <div class="goals-grid-wrap">
+                        <div class="goals-grid" id="goals-grid-activeCalories"></div>
+                    </div>
+                </div>
+            </div>
+            <div class="goals-summary" id="goals-summary">Loading goal history...</div>
+        </div>
+    </div>
+
+    <div class="minerals-view view" id="minerals-view">
+        <iframe
+            id="minerals-frame"
+            class="minerals-frame"
+            src="/minerals?embedded=1"
+            title="Nutrient Atlas"
+            loading="lazy"
+        ></iframe>
+    </div>
+
+    <div class="ai-view view" id="ai-view">
+        <iframe
+            id="ai-frame"
+            class="ai-frame"
+            src="/ai?embedded=1"
+            title="AI"
+            loading="lazy"
+        ></iframe>
+    </div>
+
     <script>
-        // Three.js Scene Setup
-        let scene, camera, renderer, bodyGroup;
+        let scene, camera, renderer, bodyGroup, groundPlane;
         let heartMesh, headMesh, leftLeg, rightLeg, leftArm, rightArm;
         let healthData = {};
+        let goalsLoaded = false;
+        let goalsPayload = null;
+        let labSlicesLoaded = false;
         let updateInterval;
+        let raycaster, pointer;
+        let interactiveHotspots = [];
+        let activeHotspot = null;
+        let pinnedHotspot = null;
+        const MAKEHUMAN_GLB_PATH = '/static/models/makehuman.glb';
+        const defaultConditionCard = {
+            title: 'Body Notes',
+            status: 'Hover',
+            summary: 'Hover over a highlighted body area to see tracked indications and quick history.',
+            meta: 'Tip: Click a highlighted area to pin the note while rotating.'
+        };
+
+        function sixMonthsAheadLabel() {
+            const future = new Date();
+            future.setMonth(future.getMonth() + 6);
+            return future.toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
+        }
 
         function init() {
             const canvas = document.getElementById('three-canvas');
             const container = document.getElementById('canvas-container');
 
-            // Scene
             scene = new THREE.Scene();
-            scene.background = new THREE.Color(0x1a1a2e);
+            scene.background = new THREE.Color(0x111823);
+            scene.fog = new THREE.Fog(0x111823, 7, 16);
 
-            // Camera
             camera = new THREE.PerspectiveCamera(
                 75,
                 container.clientWidth / container.clientHeight,
                 0.1,
                 1000
             );
-            camera.position.set(0, 0, 5);
+            camera.position.set(0, 0.6, 5);
 
-            // Renderer
-            renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+            renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false });
             renderer.setSize(container.clientWidth, container.clientHeight);
             renderer.setPixelRatio(window.devicePixelRatio);
+            renderer.outputEncoding = THREE.sRGBEncoding;
+            renderer.toneMapping = THREE.ACESFilmicToneMapping;
+            renderer.toneMappingExposure = 1.05;
+            renderer.shadowMap.enabled = true;
+            renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+            raycaster = new THREE.Raycaster();
+            pointer = new THREE.Vector2();
 
-            // Lights
-            const ambientLight = new THREE.AmbientLight(0xffffff, 0.5);
-            scene.add(ambientLight);
+            const hemisphereLight = new THREE.HemisphereLight(0xb9dcff, 0x222934, 0.7);
+            scene.add(hemisphereLight);
 
-            const directionalLight = new THREE.DirectionalLight(0xffffff, 0.8);
-            directionalLight.position.set(5, 10, 7);
-            scene.add(directionalLight);
+            const keyLight = new THREE.DirectionalLight(0xfff2e2, 1.05);
+            keyLight.position.set(3.5, 6.5, 5.5);
+            keyLight.castShadow = true;
+            keyLight.shadow.mapSize.width = 2048;
+            keyLight.shadow.mapSize.height = 2048;
+            keyLight.shadow.camera.near = 0.5;
+            keyLight.shadow.camera.far = 25;
+            keyLight.shadow.camera.left = -5;
+            keyLight.shadow.camera.right = 5;
+            keyLight.shadow.camera.top = 5;
+            keyLight.shadow.camera.bottom = -5;
+            scene.add(keyLight);
 
-            const pointLight = new THREE.PointLight(0x4ecdc4, 0.5, 100);
-            pointLight.position.set(-5, 5, 5);
-            scene.add(pointLight);
+            const fillLight = new THREE.PointLight(0x8fb8ff, 0.35, 22);
+            fillLight.position.set(-3.2, 2.8, 3.0);
+            scene.add(fillLight);
 
-            // Create humanoid body
-            createHumanoidBody();
+            const rimLight = new THREE.DirectionalLight(0x6cc9ff, 0.45);
+            rimLight.position.set(-4.5, 3.8, -5.0);
+            scene.add(rimLight);
 
-            // Handle window resize
+            const floorGeometry = new THREE.CircleGeometry(4.8, 64);
+            const floorMaterial = new THREE.MeshStandardMaterial({
+                color: 0x1a202b,
+                metalness: 0.12,
+                roughness: 0.92
+            });
+            groundPlane = new THREE.Mesh(floorGeometry, floorMaterial);
+            groundPlane.rotation.x = -Math.PI / 2;
+            groundPlane.position.y = -1.48;
+            groundPlane.receiveShadow = true;
+            scene.add(groundPlane);
+
+            loadAvatarWithFallback();
+
             window.addEventListener('resize', onWindowResize);
-
-            // Initial health data fetch
+            canvas.addEventListener('pointermove', onCanvasPointerMove);
+            canvas.addEventListener('pointerleave', onCanvasPointerLeave);
+            canvas.addEventListener('click', onCanvasClick);
             fetchHealthData();
-
-            // Start auto-update every 30 seconds
+            loadLabSnapshot();
             updateInterval = setInterval(fetchHealthData, 30000);
 
-            // Hide loading screen
             document.getElementById('loading').style.display = 'none';
-
-            // Start animation loop
+            renderConditionCard(defaultConditionCard);
             animate();
+        }
+
+        function formatShortDate(value) {
+            if (!value) {
+                return '--';
+            }
+            const dt = new Date(`${value}T00:00:00`);
+            if (Number.isNaN(dt.getTime())) {
+                return value;
+            }
+            return dt.toLocaleDateString(undefined, { day: '2-digit', month: 'short', year: '2-digit' });
+        }
+
+        function parseBaselineFromExpectedRange(expectedRange) {
+            if (!expectedRange || typeof expectedRange !== 'string') {
+                return null;
+            }
+            const cleaned = expectedRange.replace(/,/g, '');
+            const rangeMatch = cleaned.match(/(-?\d+(?:\.\d+)?)\s*-\s*(-?\d+(?:\.\d+)?)/);
+            if (rangeMatch) {
+                const low = Number(rangeMatch[1]);
+                const high = Number(rangeMatch[2]);
+                if (Number.isFinite(low) && Number.isFinite(high)) {
+                    return (low + high) / 2;
+                }
+            }
+            const thresholdMatch = cleaned.match(/(?:<=|>=|<|>)\s*(-?\d+(?:\.\d+)?)/);
+            if (thresholdMatch) {
+                const threshold = Number(thresholdMatch[1]);
+                if (Number.isFinite(threshold)) {
+                    return threshold;
+                }
+            }
+            const anyNumberMatch = cleaned.match(/-?\d+(?:\.\d+)?/);
+            if (anyNumberMatch) {
+                const value = Number(anyNumberMatch[0]);
+                if (Number.isFinite(value)) {
+                    return value;
+                }
+            }
+            return null;
+        }
+
+        function miniSparkline(points, baseline) {
+            if (!Array.isArray(points) || points.length === 0) {
+                return '';
+            }
+            const width = 120;
+            const height = 34;
+            const pad = 4;
+            const values = points.map((p) => Number(p.value));
+            const domainValues = Number.isFinite(baseline) ? [...values, baseline] : values;
+            const min = Math.min(...domainValues);
+            const max = Math.max(...domainValues);
+            const step = points.length > 1 ? (width - (pad * 2)) / (points.length - 1) : 0;
+            const yFor = (value) => {
+                if (max === min) {
+                    return height / 2;
+                }
+                const ratio = (value - min) / (max - min);
+                return height - pad - (ratio * (height - (pad * 2)));
+            };
+            const line = points.map((p, idx) => `${pad + (idx * step)},${yFor(Number(p.value))}`).join(' ');
+            const baselineLine = Number.isFinite(baseline)
+                ? `<line x1="${pad}" y1="${yFor(baseline)}" x2="${width - pad}" y2="${yFor(baseline)}" stroke="#8b5cf6" stroke-width="1.5" stroke-dasharray="3 2" stroke-linecap="round"></line>`
+                : '';
+            return `
+                <svg class="lab-sparkline" viewBox="0 0 ${width} ${height}" preserveAspectRatio="none" aria-hidden="true">
+                    ${baselineLine}
+                    <polyline points="${line}" fill="none" stroke="#2f80ed" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"></polyline>
+                </svg>
+            `;
+        }
+
+        function renderLabSnapshot(payload) {
+            const grid = document.getElementById('lab-slice-grid');
+            const reportDateNode = document.getElementById('lab-report-date');
+            if (!grid || !payload) {
+                return;
+            }
+            const slices = payload.slices || [];
+            reportDateNode.textContent = payload.reportDate
+                ? `Timeline from report dated ${formatShortDate(payload.reportDate)}`
+                : 'Timeline from clinical reports';
+
+            if (!slices.length) {
+                grid.innerHTML = `
+                    <div class="lab-slice">
+                        <div class="lab-slice-title">No Lab Data</div>
+                        <div class="lab-slice-value">--</div>
+                        <div class="lab-slice-meta">No imported clinical slices yet.</div>
+                    </div>
+                `;
+                return;
+            }
+
+            grid.innerHTML = slices.map((slice) => {
+                const latest = slice.latest || {};
+                const delta = slice.delta;
+                const expectedRange = slice.expectedRange || 'Not configured';
+                const baseline = parseBaselineFromExpectedRange(expectedRange);
+                const deltaText = delta == null
+                    ? 'first data point'
+                    : `${delta > 0 ? '+' : ''}${Number(delta).toFixed(2)} vs prior`;
+                return `
+                    <article class="lab-slice">
+                        <div class="lab-slice-title">${slice.title}</div>
+                        <div class="lab-slice-value">${Number(latest.value ?? 0).toFixed(2)} ${slice.unit || ''}</div>
+                        <div class="lab-slice-meta">${formatShortDate(latest.date)} • ${deltaText}</div>
+                        <div class="lab-slice-expected">Expected: ${expectedRange}</div>
+                        ${miniSparkline(slice.timeline || [], baseline)}
+                    </article>
+                `;
+            }).join('');
+        }
+
+        async function loadLabSnapshot() {
+            try {
+                const response = await fetch('/api/health/lab-snapshot');
+                const payload = await response.json();
+                renderLabSnapshot(payload);
+            } catch (error) {
+                const grid = document.getElementById('lab-slice-grid');
+                if (grid) {
+                    grid.innerHTML = `
+                        <div class="lab-slice">
+                            <div class="lab-slice-title">Unavailable</div>
+                            <div class="lab-slice-value">--</div>
+                            <div class="lab-slice-meta">Could not load lab slices.</div>
+                        </div>
+                    `;
+                }
+                console.error('Lab snapshot load failed:', error);
+            } finally {
+                labSlicesLoaded = true;
+            }
+        }
+
+        function switchView(view) {
+            const liveView = document.getElementById('live-view');
+            const goalsView = document.getElementById('goals-view');
+            const mineralsView = document.getElementById('minerals-view');
+            const aiView = document.getElementById('ai-view');
+            const liveBtn = document.getElementById('btn-live');
+            const goalsBtn = document.getElementById('btn-goals');
+            const mineralsBtn = document.getElementById('btn-minerals');
+            const aiBtn = document.getElementById('btn-ai');
+
+            if (view === 'goals') {
+                liveView.classList.remove('active');
+                mineralsView.classList.remove('active');
+                aiView.classList.remove('active');
+                goalsView.classList.add('active');
+                liveBtn.classList.remove('active');
+                goalsBtn.classList.add('active');
+                mineralsBtn.classList.remove('active');
+                aiBtn.classList.remove('active');
+
+                if (!goalsLoaded) {
+                    loadGoalsHeatmap();
+                } else {
+                    renderGoalsHeatmap(goalsPayload);
+                }
+            } else if (view === 'minerals') {
+                liveView.classList.remove('active');
+                goalsView.classList.remove('active');
+                aiView.classList.remove('active');
+                mineralsView.classList.add('active');
+                liveBtn.classList.remove('active');
+                goalsBtn.classList.remove('active');
+                mineralsBtn.classList.add('active');
+                aiBtn.classList.remove('active');
+            } else if (view === 'ai') {
+                liveView.classList.remove('active');
+                goalsView.classList.remove('active');
+                mineralsView.classList.remove('active');
+                aiView.classList.add('active');
+                liveBtn.classList.remove('active');
+                goalsBtn.classList.remove('active');
+                mineralsBtn.classList.remove('active');
+                aiBtn.classList.add('active');
+            } else {
+                goalsView.classList.remove('active');
+                mineralsView.classList.remove('active');
+                aiView.classList.remove('active');
+                liveView.classList.add('active');
+                goalsBtn.classList.remove('active');
+                mineralsBtn.classList.remove('active');
+                aiBtn.classList.remove('active');
+                liveBtn.classList.add('active');
+            }
+        }
+
+        function switchSnapshotTab(tab) {
+            const buttons = document.querySelectorAll('.snapshot-tab-btn');
+            const panels = document.querySelectorAll('.snapshot-tab-panel');
+
+            buttons.forEach((button) => {
+                const active = button.dataset.tab === tab;
+                button.classList.toggle('active', active);
+                button.setAttribute('aria-selected', active ? 'true' : 'false');
+            });
+
+            panels.forEach((panel) => {
+                panel.classList.toggle('active', panel.id === `snapshot-tab-${tab}`);
+            });
+        }
+
+        function formatDateLabel(dateStr) {
+            const dt = new Date(`${dateStr}T00:00:00Z`);
+            return dt.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+        }
+
+        function buildGridCells(cells) {
+            if (!Array.isArray(cells) || cells.length === 0) {
+                return [];
+            }
+
+            const firstDate = new Date(`${cells[0].date}T00:00:00Z`);
+            const leading = firstDate.getUTCDay(); // Sunday = 0
+            const padded = [];
+
+            for (let i = 0; i < leading; i += 1) {
+                padded.push(null);
+            }
+            cells.forEach((cell) => padded.push(cell));
+
+            while (padded.length % 7 !== 0) {
+                padded.push(null);
+            }
+            return padded;
+        }
+
+        function selectedGoalsRange() {
+            const node = document.getElementById('goals-range');
+            return node ? parseInt(node.value, 10) : 30;
+        }
+
+        function intensityForFocus(cell, focus, targets) {
+            if (!cell) {
+                return 0;
+            }
+            if (focus === 'overall') {
+                return cell.intensity || 0;
+            }
+            const metrics = cell.metrics || {};
+            const clampIntensity = (ratio) => {
+                if (ratio >= 1) return 4;
+                if (ratio >= 0.75) return 3;
+                if (ratio >= 0.5) return 2;
+                if (ratio > 0) return 1;
+                return 0;
+            };
+
+            if (focus === 'heartStatus') {
+                const status = metrics.heartStatus;
+                if (status === 'normal') return 4;
+                if (status === 'low') return 2;
+                if (status === 'high') return 1;
+                return 0;
+            }
+
+            const raw = metrics[focus];
+            const target = targets && targets[focus];
+            if (raw == null || !target) {
+                return 0;
+            }
+            return clampIntensity(Number(raw) / Number(target));
+        }
+
+        function updateGoalsStats(cells) {
+            const avgNode = document.getElementById('stat-avg');
+            const activeNode = document.getElementById('stat-active');
+            const streakNode = document.getElementById('stat-streak');
+            const metNode = document.getElementById('stat-met');
+
+            const activeDays = cells.filter((cell) => (cell.intensity || 0) > 0).length;
+            const avgScore = cells.length
+                ? Math.round((cells.reduce((sum, cell) => sum + (cell.score || 0), 0) / cells.length) * 100)
+                : 0;
+
+            let bestStreak = 0;
+            let currentStreak = 0;
+            cells.forEach((cell) => {
+                if ((cell.goalsMet || 0) >= 4) {
+                    currentStreak += 1;
+                    bestStreak = Math.max(bestStreak, currentStreak);
+                } else {
+                    currentStreak = 0;
+                }
+            });
+
+            const goalsMetTotal = cells.reduce((sum, cell) => sum + (cell.goalsMet || 0), 0);
+            const goalsTotal = cells.reduce((sum, cell) => sum + (cell.goalsTotal || 5), 0);
+
+            if (avgNode) avgNode.textContent = `${avgScore}%`;
+            if (activeNode) activeNode.textContent = `${activeDays}/${cells.length}`;
+            if (streakNode) streakNode.textContent = `${bestStreak} days`;
+            if (metNode) metNode.textContent = `${goalsMetTotal}/${goalsTotal}`;
+        }
+
+        function renderGoalPanel(gridId, metaId, cells, focus, targets) {
+            const grid = document.getElementById(gridId);
+            const meta = document.getElementById(metaId);
+            if (!grid) {
+                return;
+            }
+            grid.innerHTML = '';
+
+            const padded = buildGridCells(cells);
+            let active = 0;
+
+            padded.forEach((cell) => {
+                const el = document.createElement('div');
+                el.className = 'goal-cell';
+                if (!cell) {
+                    grid.appendChild(el);
+                    return;
+                }
+
+                const intensity = intensityForFocus(cell, focus, targets);
+                if (intensity > 0) {
+                    active += 1;
+                }
+
+                el.classList.add(`i${intensity}`);
+                const scorePct = Math.round((cell.score || 0) * 100);
+                el.title = `${formatDateLabel(cell.date)} • ${cell.goalsMet || 0}/${cell.goalsTotal || 5} goals • ${scorePct}%`;
+                grid.appendChild(el);
+            });
+
+            if (meta) {
+                meta.textContent = `${active}/${cells.length} active`;
+            }
+        }
+
+        function renderGoalsHeatmap(payload) {
+            if (!payload) {
+                return;
+            }
+            const summary = document.getElementById('goals-summary');
+
+            const cells = (payload && payload.cells) || [];
+            const targets = payload.targets || {};
+
+            renderGoalPanel('goals-grid-overall', 'goals-meta-overall', cells, 'overall', targets);
+            renderGoalPanel('goals-grid-steps', 'goals-meta-steps', cells, 'steps', targets);
+            renderGoalPanel('goals-grid-sleepHours', 'goals-meta-sleepHours', cells, 'sleepHours', targets);
+            renderGoalPanel('goals-grid-waterMl', 'goals-meta-waterMl', cells, 'waterMl', targets);
+            renderGoalPanel('goals-grid-activeCalories', 'goals-meta-activeCalories', cells, 'activeCalories', targets);
+            renderGoalPanel('goals-grid-heartStatus', 'goals-meta-heartStatus', cells, 'heartStatus', targets);
+
+            updateGoalsStats(cells);
+
+            const activeDays = cells.filter((cell) => (cell.intensity || 0) > 0).length;
+            const avgScore = cells.length
+                ? Math.round((cells.reduce((sum, cell) => sum + (cell.score || 0), 0) / cells.length) * 100)
+                : 0;
+
+            let bestStreak = 0;
+            let currentStreak = 0;
+            cells.forEach((cell) => {
+                if ((cell.goalsMet || 0) >= 4) {
+                    currentStreak += 1;
+                    bestStreak = Math.max(bestStreak, currentStreak);
+                } else {
+                    currentStreak = 0;
+                }
+            });
+
+            summary.textContent = `${cells.length} days • ${activeDays} active days • average goal completion ${avgScore}% • best 4+/5 streak ${bestStreak} days`;
+        }
+
+        async function loadGoalsHeatmap() {
+            try {
+                const days = selectedGoalsRange();
+                const response = await fetch(`/api/health/goals-grid?days=${days}`);
+                goalsPayload = await response.json();
+                renderGoalsHeatmap(goalsPayload);
+            } catch (error) {
+                const summary = document.getElementById('goals-summary');
+                summary.textContent = 'Unable to load goals history right now.';
+                console.error('Goals heatmap load failed:', error);
+            } finally {
+                goalsLoaded = true;
+            }
+        }
+
+        function onGoalsFilterChange() {
+            goalsLoaded = false;
+            loadGoalsHeatmap();
+        }
+
+        function createOverlayZones(referenceBox) {
+            const center = new THREE.Vector3();
+            referenceBox.getCenter(center);
+            const size = new THREE.Vector3();
+            referenceBox.getSize(size);
+
+            const heartGeometry = new THREE.SphereGeometry(Math.max(size.x * 0.05, 0.05), 18, 18);
+            heartMesh = new THREE.Mesh(heartGeometry, new THREE.MeshPhongMaterial({
+                color: 0xff6b6b,
+                emissive: 0xff6b6b,
+                emissiveIntensity: 0.3,
+                transparent: true,
+                opacity: 0.55
+            }));
+            heartMesh.position.set(
+                center.x + (size.x * 0.06),
+                referenceBox.min.y + (size.y * 0.72),
+                center.z + (size.z * 0.12)
+            );
+            bodyGroup.add(heartMesh);
+
+            const headGeometry = new THREE.SphereGeometry(Math.max(size.x * 0.1, 0.1), 24, 24);
+            headMesh = new THREE.Mesh(headGeometry, new THREE.MeshPhongMaterial({
+                color: 0x9b59b6,
+                transparent: true,
+                opacity: 0.2,
+                emissive: 0x9b59b6,
+                emissiveIntensity: 0.18
+            }));
+            headMesh.position.set(
+                center.x,
+                referenceBox.max.y - (size.y * 0.06),
+                center.z + (size.z * 0.1)
+            );
+            bodyGroup.add(headMesh);
+
+            const legZoneMaterial = new THREE.MeshPhongMaterial({
+                color: 0x4ecdc4,
+                transparent: true,
+                opacity: 0.26,
+                emissive: 0x4ecdc4,
+                emissiveIntensity: 0.08
+            });
+            const legHeight = Math.max(size.y * 0.36, 0.6);
+            const legRadiusTop = Math.max(size.x * 0.05, 0.07);
+            const legRadiusBottom = Math.max(size.x * 0.04, 0.06);
+            const yBase = referenceBox.min.y + (legHeight / 2) + (size.y * 0.04);
+            const xOffset = Math.max(size.x * 0.12, 0.12);
+            const zPos = center.z + (size.z * 0.05);
+
+            leftLeg = new THREE.Mesh(
+                new THREE.CylinderGeometry(legRadiusTop, legRadiusBottom, legHeight, 16),
+                legZoneMaterial.clone()
+            );
+            leftLeg.position.set(center.x - xOffset, yBase, zPos);
+            bodyGroup.add(leftLeg);
+
+            rightLeg = new THREE.Mesh(
+                new THREE.CylinderGeometry(legRadiusTop, legRadiusBottom, legHeight, 16),
+                legZoneMaterial.clone()
+            );
+            rightLeg.position.set(center.x + xOffset, yBase, zPos);
+            bodyGroup.add(rightLeg);
+
+            createMedicalHotspots(referenceBox);
+        }
+
+        function makeHotspotMaterial(colorHex) {
+            return new THREE.MeshPhongMaterial({
+                color: colorHex,
+                emissive: colorHex,
+                emissiveIntensity: 0.22,
+                transparent: true,
+                opacity: 0.3
+            });
+        }
+
+        function addMedicalHotspot(config) {
+            const material = makeHotspotMaterial(config.color);
+            const mesh = new THREE.Mesh(config.geometry, material);
+            mesh.position.copy(config.position);
+            if (config.rotationY) {
+                mesh.rotation.y = config.rotationY;
+            }
+            mesh.userData = {
+                ...config.card,
+                defaultColor: config.color,
+                hoverColor: config.hoverColor
+            };
+            bodyGroup.add(mesh);
+            interactiveHotspots.push(mesh);
+        }
+
+        function createMedicalHotspots(referenceBox) {
+            interactiveHotspots = [];
+            activeHotspot = null;
+            pinnedHotspot = null;
+
+            const center = new THREE.Vector3();
+            referenceBox.getCenter(center);
+            const size = new THREE.Vector3();
+            referenceBox.getSize(size);
+            const followUpDate = sixMonthsAheadLabel();
+
+            addMedicalHotspot({
+                geometry: new THREE.SphereGeometry(Math.max(size.x * 0.06, 0.07), 22, 22),
+                position: new THREE.Vector3(
+                    center.x + (size.x * 0.24),
+                    referenceBox.max.y - (size.y * 0.28),
+                    center.z + (size.z * 0.1)
+                ),
+                color: 0xf59e0b,
+                hoverColor: 0xf97316,
+                card: {
+                    title: 'Right Shoulder',
+                    status: 'Monitor',
+                    summary: 'Mole flagged for observation. Track any change in size, border, or color.',
+                    meta: `Alert scheduled for 6-month review by ${followUpDate}.`
+                }
+            });
+
+            addMedicalHotspot({
+                geometry: new THREE.BoxGeometry(Math.max(size.x * 0.34, 0.22), Math.max(size.y * 0.06, 0.07), Math.max(size.z * 0.26, 0.16)),
+                position: new THREE.Vector3(
+                    center.x,
+                    referenceBox.min.y + (size.y * 0.04),
+                    center.z + (size.z * 0.12)
+                ),
+                color: 0xef4444,
+                hoverColor: 0xdc2626,
+                card: {
+                    title: 'Feet',
+                    status: 'Care Plan',
+                    summary: 'Plantar fasciitis noted. Ongoing foot-pain management with mobility and load monitoring.',
+                    meta: 'Symptoms tracked in both feet for flare-ups and walking tolerance.'
+                }
+            });
+
+            addMedicalHotspot({
+                geometry: new THREE.SphereGeometry(Math.max(size.x * 0.11, 0.1), 24, 24),
+                position: new THREE.Vector3(
+                    center.x,
+                    referenceBox.min.y + (size.y * 0.56),
+                    center.z - (size.z * 0.22)
+                ),
+                color: 0x3b82f6,
+                hoverColor: 0x2563eb,
+                card: {
+                    title: 'Back',
+                    status: 'History',
+                    summary: 'Sciatica pain episodes recorded.',
+                    meta: 'Timeline: 2016 and 2018 episodes captured for longitudinal context.'
+                }
+            });
+        }
+
+        function normalizeAvatarTransform(root) {
+            const sourceBox = new THREE.Box3().setFromObject(root);
+            const size = new THREE.Vector3();
+            sourceBox.getSize(size);
+            const center = new THREE.Vector3();
+            sourceBox.getCenter(center);
+
+            root.position.x -= center.x;
+            root.position.y -= sourceBox.min.y;
+            root.position.z -= center.z;
+
+            const targetHeight = 3.0;
+            const scale = size.y > 0 ? (targetHeight / size.y) : 1;
+            root.scale.setScalar(scale);
+
+            root.position.y -= 1.45;
+        }
+
+        function makeMaterialsIndependent(root) {
+            root.traverse((node) => {
+                if (!node.isMesh || !node.material) {
+                    return;
+                }
+                if (Array.isArray(node.material)) {
+                    node.material = node.material.map((material) => material.clone());
+                } else {
+                    node.material = node.material.clone();
+                }
+            });
+        }
+
+        function tuneAvatarMaterials(root) {
+            root.traverse((node) => {
+                if (!node.isMesh || !node.material) {
+                    return;
+                }
+
+                const apply = (material) => {
+                    material.metalness = material.metalness !== undefined ? Math.min(material.metalness, 0.25) : 0.15;
+                    material.roughness = material.roughness !== undefined ? Math.max(material.roughness, 0.45) : 0.65;
+                    material.envMapIntensity = 0.7;
+                    if (material.map) {
+                        material.map.encoding = THREE.sRGBEncoding;
+                    }
+                    material.needsUpdate = true;
+                };
+
+                if (Array.isArray(node.material)) {
+                    node.material.forEach(apply);
+                } else {
+                    apply(node.material);
+                }
+
+                node.castShadow = true;
+                node.receiveShadow = true;
+            });
+        }
+
+        function loadAvatarWithFallback() {
+            const loader = new THREE.GLTFLoader();
+            loader.load(
+                MAKEHUMAN_GLB_PATH,
+                (gltf) => {
+                    bodyGroup = new THREE.Group();
+                    const avatar = gltf.scene;
+                    makeMaterialsIndependent(avatar);
+                    tuneAvatarMaterials(avatar);
+                    normalizeAvatarTransform(avatar);
+                    bodyGroup.add(avatar);
+
+                    const normalizedBox = new THREE.Box3().setFromObject(avatar);
+                    createOverlayZones(normalizedBox);
+
+                    scene.add(bodyGroup);
+                },
+                undefined,
+                (error) => {
+                    console.warn('MakeHuman GLB not loaded, using procedural fallback:', error);
+                    createHumanoidBody();
+                }
+            );
         }
 
         function createHumanoidBody() {
             bodyGroup = new THREE.Group();
 
-            // Body material (torso)
             const bodyMaterial = new THREE.MeshPhongMaterial({
                 color: 0x3498db,
                 transparent: true,
@@ -353,7 +1525,6 @@
                 shininess: 30
             });
 
-            // Head
             const headGeometry = new THREE.SphereGeometry(0.4, 32, 32);
             headMesh = new THREE.Mesh(headGeometry, new THREE.MeshPhongMaterial({
                 color: 0x9b59b6,
@@ -365,19 +1536,16 @@
             headMesh.position.set(0, 1.5, 0);
             bodyGroup.add(headMesh);
 
-            // Neck
             const neckGeometry = new THREE.CylinderGeometry(0.15, 0.15, 0.2, 16);
             const neck = new THREE.Mesh(neckGeometry, bodyMaterial);
             neck.position.set(0, 1.2, 0);
             bodyGroup.add(neck);
 
-            // Torso
             const torsoGeometry = new THREE.BoxGeometry(0.8, 1.2, 0.4);
             const torso = new THREE.Mesh(torsoGeometry, bodyMaterial);
             torso.position.set(0, 0.5, 0);
             bodyGroup.add(torso);
 
-            // Heart area (glowing sphere in chest)
             const heartGeometry = new THREE.SphereGeometry(0.15, 16, 16);
             heartMesh = new THREE.Mesh(heartGeometry, new THREE.MeshPhongMaterial({
                 color: 0xff6b6b,
@@ -387,13 +1555,11 @@
             heartMesh.position.set(0.15, 0.6, 0.25);
             bodyGroup.add(heartMesh);
 
-            // Hips/Pelvis
             const hipsGeometry = new THREE.BoxGeometry(0.7, 0.3, 0.35);
             const hips = new THREE.Mesh(hipsGeometry, bodyMaterial);
             hips.position.set(0, -0.15, 0);
             bodyGroup.add(hips);
 
-            // Legs
             const legMaterial = new THREE.MeshPhongMaterial({
                 color: 0x3498db,
                 transparent: true,
@@ -401,19 +1567,16 @@
                 shininess: 30
             });
 
-            // Left leg
             const leftLegGeometry = new THREE.BoxGeometry(0.25, 1, 0.25);
             leftLeg = new THREE.Mesh(leftLegGeometry, legMaterial.clone());
             leftLeg.position.set(-0.2, -0.8, 0);
             bodyGroup.add(leftLeg);
 
-            // Right leg
             const rightLegGeometry = new THREE.BoxGeometry(0.25, 1, 0.25);
             rightLeg = new THREE.Mesh(rightLegGeometry, legMaterial.clone());
             rightLeg.position.set(0.2, -0.8, 0);
             bodyGroup.add(rightLeg);
 
-            // Arms
             const armMaterial = new THREE.MeshPhongMaterial({
                 color: 0x3498db,
                 transparent: true,
@@ -421,114 +1584,192 @@
                 shininess: 30
             });
 
-            // Left arm
             const leftArmGeometry = new THREE.BoxGeometry(0.2, 0.8, 0.2);
             leftArm = new THREE.Mesh(leftArmGeometry, armMaterial.clone());
             leftArm.position.set(-0.6, 0.4, 0);
             bodyGroup.add(leftArm);
 
-            // Right arm
             const rightArmGeometry = new THREE.BoxGeometry(0.2, 0.8, 0.2);
             rightArm = new THREE.Mesh(rightArmGeometry, armMaterial.clone());
             rightArm.position.set(0.6, 0.4, 0);
             bodyGroup.add(rightArm);
 
+            const fallbackBox = new THREE.Box3().setFromObject(bodyGroup);
+            createMedicalHotspots(fallbackBox);
+
             scene.add(bodyGroup);
+        }
+
+        function renderConditionCard(card) {
+            const title = document.getElementById('condition-title');
+            const badge = document.getElementById('condition-badge');
+            const summary = document.getElementById('condition-summary');
+            const meta = document.getElementById('condition-meta');
+            if (!title || !badge || !summary || !meta) {
+                return;
+            }
+            title.textContent = card.title;
+            badge.textContent = card.status;
+            summary.textContent = card.summary;
+            meta.textContent = card.meta;
+        }
+
+        function setHotspotHighlight(mesh, isActive) {
+            if (!mesh || !mesh.material) {
+                return;
+            }
+            const color = isActive ? mesh.userData.hoverColor : mesh.userData.defaultColor;
+            mesh.material.color.setHex(color);
+            mesh.material.emissive.setHex(color);
+            mesh.material.opacity = isActive ? 0.62 : 0.3;
+            mesh.material.emissiveIntensity = isActive ? 0.45 : 0.22;
+        }
+
+        function applyHotspotSelection(mesh) {
+            activeHotspot = mesh || null;
+            interactiveHotspots.forEach((spot) => setHotspotHighlight(spot, spot === activeHotspot));
+            if (activeHotspot) {
+                renderConditionCard(activeHotspot.userData);
+            } else {
+                renderConditionCard(defaultConditionCard);
+            }
+        }
+
+        function pickHotspotFromEvent(event) {
+            if (!raycaster || !pointer || !camera || !renderer || interactiveHotspots.length === 0) {
+                return null;
+            }
+
+            const rect = renderer.domElement.getBoundingClientRect();
+            pointer.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
+            pointer.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
+            raycaster.setFromCamera(pointer, camera);
+            const intersections = raycaster.intersectObjects(interactiveHotspots, false);
+            return intersections.length > 0 ? intersections[0].object : null;
+        }
+
+        function onCanvasPointerMove(event) {
+            if (pinnedHotspot) {
+                return;
+            }
+            const hovered = pickHotspotFromEvent(event);
+            applyHotspotSelection(hovered);
+        }
+
+        function onCanvasPointerLeave() {
+            if (!pinnedHotspot) {
+                applyHotspotSelection(null);
+            }
+        }
+
+        function onCanvasClick(event) {
+            const clicked = pickHotspotFromEvent(event);
+            if (!clicked) {
+                pinnedHotspot = null;
+                applyHotspotSelection(null);
+                return;
+            }
+
+            if (pinnedHotspot === clicked) {
+                pinnedHotspot = null;
+                applyHotspotSelection(null);
+            } else {
+                pinnedHotspot = clicked;
+                applyHotspotSelection(clicked);
+            }
         }
 
         function updateVisualization(data) {
             healthData = data;
 
-            // Update heart color based on heart rate
-            const heartRate = data.heartRate || 72;
-            let heartColor, heartIntensity;
-            
-            if (heartRate > 100) {
-                heartColor = new THREE.Color(0xff6b6b); // Red - high
-                heartIntensity = 0.8;
-            } else if (heartRate < 60) {
-                heartColor = new THREE.Color(0x3498db); // Blue - low
+            const summary = data.summary || {};
+            const heartSummary = summary.heart || {};
+            const stepsSummary = summary.steps || {};
+
+            const heartRate = heartSummary.current ?? data.heartRate ?? 72;
+            const heartStatus = heartSummary.status || 'normal';
+
+            let heartColor;
+            let heartIntensity;
+            if (heartStatus === 'high') {
+                heartColor = new THREE.Color(0xff6b6b);
+                heartIntensity = 0.85;
+            } else if (heartStatus === 'low') {
+                heartColor = new THREE.Color(0x3498db);
                 heartIntensity = 0.5;
             } else {
-                heartColor = new THREE.Color(0x4ecdc4); // Green - normal
+                heartColor = new THREE.Color(0x4ecdc4);
                 heartIntensity = 0.4;
             }
-            
-            heartMesh.material.color = heartColor;
-            heartMesh.material.emissive = heartColor;
-            heartMesh.material.emissiveIntensity = heartIntensity;
 
-            // Update leg opacity based on steps (energy level)
-            const steps = data.steps || 5000;
-            const stepsPercentage = Math.min(steps / 10000, 1);
-            const legOpacity = 0.3 + (stepsPercentage * 0.7);
-            
-            leftLeg.material.opacity = legOpacity;
-            rightLeg.material.opacity = legOpacity;
-
-            // Update head glow based on sleep quality
-            const sleepHours = data.sleepHours || 7;
-            let sleepColor, sleepIntensity;
-            
-            if (sleepHours >= 8) {
-                sleepColor = new THREE.Color(0x9b59b6); // Purple - excellent
-                sleepIntensity = 0.6;
-            } else if (sleepHours >= 6) {
-                sleepColor = new THREE.Color(0x9b59b6); // Purple - good
-                sleepIntensity = 0.4;
-            } else {
-                sleepColor = new THREE.Color(0x7d3c98); // Darker purple - poor
-                sleepIntensity = 0.2;
+            if (heartMesh && heartMesh.material) {
+                heartMesh.material.color = heartColor;
+                heartMesh.material.emissive = heartColor;
+                heartMesh.material.emissiveIntensity = heartIntensity;
             }
-            
-            headMesh.material.color = sleepColor;
-            headMesh.material.emissive = sleepColor;
-            headMesh.material.emissiveIntensity = sleepIntensity;
 
-            // Update UI elements
-            updateUI(data);
+            const steps = stepsSummary.total ?? data.steps ?? 5000;
+            const stepsPercentage = Math.min(steps / 10000, 1);
+            const legOpacity = 0.25 + (stepsPercentage * 0.7);
+
+            if (leftLeg && leftLeg.material) {
+                leftLeg.material.transparent = true;
+                leftLeg.material.opacity = legOpacity;
+            }
+            if (rightLeg && rightLeg.material) {
+                rightLeg.material.transparent = true;
+                rightLeg.material.opacity = legOpacity;
+            }
+
+            const sleepHours = data.sleepHours ?? 7.5;
+            let sleepColor;
+            let sleepIntensity;
+            if (sleepHours >= 8) {
+                sleepColor = new THREE.Color(0x9b59b6);
+                sleepIntensity = 0.65;
+            } else if (sleepHours >= 6) {
+                sleepColor = new THREE.Color(0x9b59b6);
+                sleepIntensity = 0.45;
+            } else {
+                sleepColor = new THREE.Color(0x7d3c98);
+                sleepIntensity = 0.25;
+            }
+
+            if (headMesh && headMesh.material) {
+                headMesh.material.color = sleepColor;
+                headMesh.material.emissive = sleepColor;
+                headMesh.material.emissiveIntensity = sleepIntensity;
+            }
+
+            updateUI(data, heartRate, steps, heartStatus);
         }
 
-        function updateUI(data) {
-            // Update values
-            document.getElementById('heart-value').textContent = data.heartRate || 72;
-            document.getElementById('steps-value').textContent = 
-                (data.steps || 5000).toLocaleString();
-            document.getElementById('sleep-value').textContent = 
-                (data.sleepHours || 7.5).toFixed(1);
-            document.getElementById('water-value').textContent = 
-                (data.waterMl || 1500).toLocaleString();
-            document.getElementById('calories-value').textContent = 
-                (data.activeCalories || 300).toLocaleString();
-            document.getElementById('weight-value').textContent = 
-                (data.weightKg || 75.0).toFixed(1);
+        function updateUI(data, heartRate, steps, heartStatus) {
+            document.getElementById('heart-value').textContent = Math.round(heartRate);
+            document.getElementById('steps-value').textContent = Number(steps).toLocaleString();
+            document.getElementById('sleep-value').textContent = Number(data.sleepHours ?? 7.5).toFixed(1);
+            document.getElementById('water-value').textContent = Number(data.waterMl ?? 1500).toLocaleString();
+            document.getElementById('calories-value').textContent = Number(data.activeCalories ?? 300).toLocaleString();
+            document.getElementById('weight-value').textContent = Number(data.weightKg ?? 75.0).toFixed(1);
 
-            // Update bars
-            document.getElementById('heart-bar').style.width = 
-                Math.min((data.heartRate || 72) / 1.5, 100) + '%';
-            document.getElementById('steps-bar').style.width = 
-                Math.min((data.steps || 5000) / 100, 100) + '%';
-            document.getElementById('sleep-bar').style.width = 
-                Math.min((data.sleepHours || 7.5) / 8 * 100, 100) + '%';
-            document.getElementById('water-bar').style.width = 
-                Math.min((data.waterMl || 1500) / 2000 * 100, 100) + '%';
-            document.getElementById('calories-bar').style.width = 
-                Math.min((data.activeCalories || 300) / 500 * 100, 100) + '%';
+            document.getElementById('heart-bar').style.width = Math.min(heartRate / 1.5, 100) + '%';
+            document.getElementById('steps-bar').style.width = Math.min(steps / 100, 100) + '%';
+            document.getElementById('sleep-bar').style.width = Math.min((data.sleepHours ?? 7.5) / 8 * 100, 100) + '%';
+            document.getElementById('water-bar').style.width = Math.min((data.waterMl ?? 1500) / 2000 * 100, 100) + '%';
+            document.getElementById('calories-bar').style.width = Math.min((data.activeCalories ?? 300) / 500 * 100, 100) + '%';
             document.getElementById('weight-bar').style.width = '50%';
 
-            // Update status indicators
-            const heartRate = data.heartRate || 72;
-            const heartStatus = document.getElementById('heart-status');
-            if (heartRate > 100) {
-                heartStatus.className = 'status-indicator status-danger';
-            } else if (heartRate < 60) {
-                heartStatus.className = 'status-indicator status-warning';
+            const heartStatusNode = document.getElementById('heart-status');
+            if (heartStatus === 'high') {
+                heartStatusNode.className = 'status-indicator status-danger';
+            } else if (heartStatus === 'low') {
+                heartStatusNode.className = 'status-indicator status-warning';
             } else {
-                heartStatus.className = 'status-indicator status-normal';
+                heartStatusNode.className = 'status-indicator status-normal';
             }
 
-            const sleepHours = data.sleepHours || 7.5;
             const sleepStatus = document.getElementById('sleep-status');
+            const sleepHours = data.sleepHours ?? 7.5;
             if (sleepHours >= 8) {
                 sleepStatus.className = 'status-indicator status-normal';
             } else if (sleepHours >= 6) {
@@ -537,10 +1778,14 @@
                 sleepStatus.className = 'status-indicator status-danger';
             }
 
-            // Update timestamp
-            const now = new Date();
-            document.getElementById('last-updated').textContent = 
-                now.toLocaleTimeString();
+            const timestamp = data.timestamp || data.sourceDate;
+            if (timestamp) {
+                const parsed = new Date(timestamp);
+                document.getElementById('last-updated').textContent =
+                    Number.isNaN(parsed.getTime()) ? String(timestamp) : parsed.toLocaleString();
+            } else {
+                document.getElementById('last-updated').textContent = '--';
+            }
         }
 
         async function fetchHealthData() {
@@ -550,16 +1795,14 @@
                 updateVisualization(data);
             } catch (error) {
                 console.error('Error fetching health data:', error);
-                // Use default values if fetch fails
-                const defaultData = {
+                updateVisualization({
                     heartRate: 72,
                     steps: 5000,
                     sleepHours: 7.5,
                     waterMl: 1500,
                     activeCalories: 300,
                     weightKg: 75.0
-                };
-                updateVisualization(defaultData);
+                });
             }
         }
 
@@ -573,23 +1816,25 @@
         function animate() {
             requestAnimationFrame(animate);
 
-            // Gentle rotation
             if (bodyGroup) {
                 bodyGroup.rotation.y += 0.003;
-                
-                // Breathing animation
-                const breathingScale = 1 + Math.sin(Date.now() * 0.002) * 0.02;
-                headMesh.scale.set(breathingScale, breathingScale, breathingScale);
-                
-                // Heart beat animation
-                const heartBeat = 1 + Math.sin(Date.now() * 0.01) * 0.1;
-                heartMesh.scale.set(heartBeat, heartBeat, heartBeat);
+
+                if (headMesh) {
+                    const breathingScale = 1 + Math.sin(Date.now() * 0.002) * 0.02;
+                    headMesh.scale.set(breathingScale, breathingScale, breathingScale);
+                }
+
+                if (heartMesh) {
+                    const heartBeat = 1 + Math.sin(Date.now() * 0.01) * 0.1;
+                    heartMesh.scale.set(heartBeat, heartBeat, heartBeat);
+                }
+
+                bodyGroup.position.y = Math.sin(Date.now() * 0.0016) * 0.015;
             }
 
             renderer.render(scene, camera);
         }
 
-        // Initialize when page loads
         window.addEventListener('load', init);
     </script>
 </body>

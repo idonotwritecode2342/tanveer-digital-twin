@@ -1,0 +1,388 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI</title>
+    <style>
+        :root {
+            --bg: #eef3f8;
+            --panel: rgba(255, 255, 255, 0.88);
+            --line: rgba(17, 24, 39, 0.12);
+            --text: #0f172a;
+            --muted: #64748b;
+            --accent: #1d4ed8;
+            --ok: #16a34a;
+            --warn: #b45309;
+            --danger: #b91c1c;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+            color: var(--text);
+            background:
+                radial-gradient(1100px 500px at 0% 0%, rgba(29, 78, 216, 0.11), transparent 60%),
+                radial-gradient(900px 420px at 100% 100%, rgba(15, 23, 42, 0.08), transparent 58%),
+                var(--bg);
+            min-height: 100vh;
+            padding: 18px;
+        }
+
+        body.embedded {
+            padding: 16px;
+        }
+
+        .page {
+            width: min(1180px, 100%);
+            margin: 0 auto;
+            display: grid;
+            gap: 12px;
+        }
+
+        .hero {
+            border: 1px solid var(--line);
+            border-radius: 18px;
+            background: var(--panel);
+            backdrop-filter: blur(14px) saturate(135%);
+            box-shadow: 0 14px 34px rgba(15, 23, 42, 0.14);
+            padding: 16px;
+        }
+
+        .hero h1 {
+            font-size: 1.25rem;
+            letter-spacing: -0.01em;
+        }
+
+        .hero p {
+            margin-top: 6px;
+            color: var(--muted);
+            font-size: 0.9rem;
+            line-height: 1.4;
+        }
+
+        .grid {
+            display: grid;
+            grid-template-columns: 360px 1fr;
+            gap: 12px;
+            align-items: start;
+        }
+
+        .card {
+            border: 1px solid var(--line);
+            border-radius: 14px;
+            background: var(--panel);
+            backdrop-filter: blur(12px) saturate(125%);
+            box-shadow: 0 10px 24px rgba(15, 23, 42, 0.1);
+            padding: 12px;
+        }
+
+        .card h2 {
+            font-size: 0.95rem;
+            margin-bottom: 8px;
+        }
+
+        .stack {
+            display: grid;
+            gap: 8px;
+        }
+
+        label {
+            display: block;
+            font-size: 0.72rem;
+            text-transform: uppercase;
+            letter-spacing: 0.04em;
+            color: #475569;
+            margin-bottom: 4px;
+        }
+
+        input,
+        select,
+        textarea,
+        button {
+            width: 100%;
+            border: 1px solid var(--line);
+            border-radius: 10px;
+            padding: 8px 10px;
+            font-size: 0.86rem;
+            color: #0f172a;
+            background: rgba(255, 255, 255, 0.95);
+        }
+
+        textarea {
+            min-height: 120px;
+            resize: vertical;
+            font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+            line-height: 1.4;
+        }
+
+        .btn {
+            cursor: pointer;
+            font-weight: 600;
+            border: none;
+            background: #111827;
+            color: #fff;
+        }
+
+        .btn.secondary {
+            background: #1d4ed8;
+        }
+
+        .btn.ghost {
+            border: 1px solid var(--line);
+            background: rgba(255, 255, 255, 0.95);
+            color: #0f172a;
+        }
+
+        .mini {
+            color: var(--muted);
+            font-size: 0.76rem;
+            line-height: 1.35;
+        }
+
+        .status {
+            border-radius: 10px;
+            padding: 8px 10px;
+            font-size: 0.8rem;
+            border: 1px solid var(--line);
+            background: #f8fafc;
+        }
+
+        .status.ok {
+            color: var(--ok);
+            border-color: rgba(22, 163, 74, 0.3);
+            background: rgba(240, 253, 244, 0.95);
+        }
+
+        .status.warn {
+            color: var(--warn);
+            border-color: rgba(180, 83, 9, 0.3);
+            background: rgba(255, 251, 235, 0.95);
+        }
+
+        .status.error {
+            color: var(--danger);
+            border-color: rgba(185, 28, 28, 0.3);
+            background: rgba(254, 242, 242, 0.95);
+        }
+
+        .output {
+            border: 1px solid var(--line);
+            border-radius: 12px;
+            background: #0b1220;
+            color: #dbeafe;
+            padding: 12px;
+            min-height: 580px;
+            max-height: calc(100vh - 180px);
+            overflow: auto;
+            font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+            font-size: 0.77rem;
+            line-height: 1.45;
+            white-space: pre-wrap;
+            word-break: break-word;
+        }
+
+        .chips {
+            display: flex;
+            gap: 6px;
+            flex-wrap: wrap;
+        }
+
+        .chip {
+            border: 1px solid var(--line);
+            border-radius: 999px;
+            background: rgba(255, 255, 255, 0.96);
+            color: #334155;
+            font-size: 0.68rem;
+            padding: 4px 8px;
+        }
+
+        @media (max-width: 980px) {
+            .grid {
+                grid-template-columns: 1fr;
+            }
+            .output {
+                min-height: 380px;
+                max-height: none;
+            }
+        }
+    </style>
+</head>
+<body>
+    <main class="page">
+        <section class="hero">
+            <h1>AI</h1>
+            <p>Unified AI workspace with access to Live Twin, Goals Heatmap, Nutrient Atlas, and raw Health API payloads via backend routes.</p>
+            <div class="chips" style="margin-top:8px;">
+                <span class="chip">/api/ai/context</span>
+                <span class="chip">/api/ai/health-raw</span>
+                <span class="chip">/api/health</span>
+                <span class="chip">/api/health/goals-grid</span>
+                <span class="chip">/api/health/lab-snapshot</span>
+                <span class="chip">/api/minerals</span>
+                <span class="chip">/api/mineral-notes</span>
+            </div>
+        </section>
+
+        <section class="grid">
+            <aside class="card stack">
+                <h2>API Playground</h2>
+
+                <div>
+                    <label for="preset-endpoint">Preset endpoint</label>
+                    <select id="preset-endpoint" onchange="onPresetChange()">
+                        <option value="/api/ai/context?days=30" selected>AI Context (30 days)</option>
+                        <option value="/api/health">Live Twin health summary</option>
+                        <option value="/api/health/goals-grid?days=90">Goals Heatmap (90 days)</option>
+                        <option value="/api/health/lab-snapshot">Lab snapshot</option>
+                        <option value="/api/minerals">Nutrient atlas table</option>
+                        <option value="/api/mineral-notes">All mineral notes</option>
+                        <option value="/api/ai/health-raw?mode=today">Raw health API (today)</option>
+                        <option value="/api/ai/health-raw?mode=latest">Raw health API (latest)</option>
+                        <option value="/api/ai/health-raw?mode=date&date=2026-01-01">Raw health API (specific date)</option>
+                    </select>
+                </div>
+
+                <div>
+                    <label for="http-method">Method</label>
+                    <select id="http-method">
+                        <option value="GET" selected>GET</option>
+                        <option value="POST">POST</option>
+                    </select>
+                </div>
+
+                <div>
+                    <label for="endpoint-path">Endpoint path</label>
+                    <input id="endpoint-path" type="text" value="/api/ai/context?days=30" placeholder="/api/..." />
+                </div>
+
+                <div>
+                    <label for="request-body">JSON body (for POST)</label>
+                    <textarea id="request-body" spellcheck="false" placeholder='{"mineral":"Mg","testType":"Serum","result":"2.1 mg/dL","entryDate":"2026-04-09"}'></textarea>
+                </div>
+
+                <button class="btn secondary" onclick="runRequest()">Run Request</button>
+                <button class="btn ghost" onclick="loadAllContext()">Load Full AI Context</button>
+                <button class="btn ghost" onclick="clearOutput()">Clear Output</button>
+
+                <div id="status" class="status">Idle</div>
+                <p class="mini">The AI page calls the same backend APIs used by other views, plus raw health API proxy routes without exposing the token client-side.</p>
+            </aside>
+
+            <section class="card stack">
+                <h2>Response</h2>
+                <pre id="output" class="output">Run a request to view JSON output.</pre>
+            </section>
+        </section>
+    </main>
+
+    <script>
+        const statusNode = document.getElementById('status');
+        const outputNode = document.getElementById('output');
+
+        function onPresetChange() {
+            const preset = document.getElementById('preset-endpoint').value;
+            document.getElementById('endpoint-path').value = preset;
+            document.getElementById('http-method').value = 'GET';
+        }
+
+        function setStatus(message, kind) {
+            statusNode.className = `status${kind ? ` ${kind}` : ''}`;
+            statusNode.textContent = message;
+        }
+
+        function setOutput(payload) {
+            outputNode.textContent = typeof payload === 'string'
+                ? payload
+                : JSON.stringify(payload, null, 2);
+        }
+
+        function clearOutput() {
+            setOutput('Run a request to view JSON output.');
+            setStatus('Idle', '');
+        }
+
+        async function runRequest() {
+            const method = document.getElementById('http-method').value;
+            const path = document.getElementById('endpoint-path').value.trim();
+            const bodyText = document.getElementById('request-body').value.trim();
+
+            if (!path.startsWith('/api/')) {
+                setStatus('Endpoint must start with /api/', 'error');
+                return;
+            }
+
+            const options = { method, headers: {} };
+            if (method === 'POST') {
+                if (!bodyText) {
+                    setStatus('POST requires a JSON body.', 'warn');
+                    return;
+                }
+                try {
+                    JSON.parse(bodyText);
+                } catch (error) {
+                    setStatus(`Invalid JSON body: ${error.message}`, 'error');
+                    return;
+                }
+                options.headers['Content-Type'] = 'application/json';
+                options.body = bodyText;
+            }
+
+            setStatus(`Loading ${method} ${path}...`, 'warn');
+
+            try {
+                const response = await fetch(path, options);
+                const contentType = response.headers.get('content-type') || '';
+                let payload;
+
+                if (contentType.includes('application/json')) {
+                    payload = await response.json();
+                } else {
+                    payload = await response.text();
+                }
+
+                setOutput({
+                    request: { method, path },
+                    response: {
+                        ok: response.ok,
+                        status: response.status,
+                        statusText: response.statusText,
+                        payload
+                    }
+                });
+
+                if (response.ok) {
+                    setStatus(`Success ${response.status}: ${method} ${path}`, 'ok');
+                } else {
+                    setStatus(`Error ${response.status}: ${method} ${path}`, 'error');
+                }
+            } catch (error) {
+                setOutput({
+                    request: { method, path },
+                    error: String(error)
+                });
+                setStatus(`Request failed: ${error.message}`, 'error');
+            }
+        }
+
+        async function loadAllContext() {
+            document.getElementById('http-method').value = 'GET';
+            document.getElementById('endpoint-path').value = '/api/ai/context?days=90';
+            await runRequest();
+        }
+
+        (function initEmbeddedMode() {
+            const params = new URLSearchParams(window.location.search);
+            if (params.get('embedded') === '1') {
+                document.body.classList.add('embedded');
+            }
+            loadAllContext();
+        })();
+    </script>
+</body>
+</html>
